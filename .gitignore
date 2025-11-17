@@ -1,27 +1,31 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-*.egg
-*.pyo
-*.pyd
-
-# Virtualenv
+# Entorno virtual
 .venv/
 venv/
-ENV/
 
-# Django
+# Base de datos local
 db.sqlite3
-/media/
-staticfiles/
+db_backup.sqlite3
 
-# IDEs/OS
+# Archivos compilados de Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Archivos de logs
+*.log
+
+# Archivos de sistema / editor
+.DS_Store
+Thumbs.db
 .vscode/
 .idea/
-.DS_Store
 
-# Env & secrets
+# Archivos de configuración sensibles
 .env
 *.env
-.env.*
+
+# Archivos estáticos recolectados (producción)
+staticfiles/
+
+# Archivos de media (subidos por usuarios)
+media/
