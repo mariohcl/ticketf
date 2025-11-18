@@ -2,6 +2,8 @@ import json
 from django.shortcuts import render, get_object_or_404
 from events.models import Evento
 from tickets.models import TipoTicket
+from django.http import Http404
+
 
 
 def _has_field(model, name: str) -> bool:
