@@ -8,9 +8,8 @@ updates:
       python:
         patterns: ["*"]
     ignore:
-      # La librería de Transbank fija marshmallow 3
+      # La librería de Transbank no acepta una versión mayor que la 3.26.1
       - dependency-name: "marshmallow"
-        update-types: ["version-update:semver-major"]
       # Django 5.2 es la versión con soporte extendido
       - dependency-name: "Django"
         update-types: ["version-update:semver-major"]
