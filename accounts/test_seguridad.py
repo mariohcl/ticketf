@@ -102,6 +102,13 @@ class TotpTests(SimpleTestCase):
 
 @override_settings(DOS_PASOS_OBLIGATORIO=True)
 class DosPasosTests(BaseTestCase):
+    def setUp(self):
+        super().setUp()
+        # Reloj fijo: el código cambia cada 30 segundos y podría hacerlo a mitad de una prueba
+        reloj = mock.patch("accounts.dos_pasos.time.time", return_value=time.time())
+        reloj.start()
+        self.addCleanup(reloj.stop)
+
     def codigo(self, user, mas=0):
         return dp.codigo_en(user.dos_pasos.secreto, int(time.time()) // 30 + mas)
 
