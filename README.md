@@ -272,6 +272,12 @@ Delante va un servidor web, como Nginx, que recibe el HTTPS, define `X-Forwarded
 
 ---
 
-# 📄 8. Licencia
+# 👥 8. Autores
+
+Proyecto de tesis de Mario Hernández y Johan Rivera.
+
+---
+
+# 📄 9. Licencia
 
 *(Agregar una licencia si corresponde.)*
