@@ -154,6 +154,8 @@ else:
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": BASE_DIR / os.environ.get("DB_NAME", "db.sqlite3"),
+            # Toma el turno para escribir al empezar: dos compras a la vez no ven el mismo cupo
+            "OPTIONS": {"transaction_mode": "IMMEDIATE", "timeout": 20},
         }
     }
 

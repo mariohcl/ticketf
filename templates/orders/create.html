@@ -23,6 +23,19 @@
     <input type="email" name="email" class="form-control" required>
   </div>
 
+  <div class="mb-3">
+    <label>Nombre (opcional):</label>
+    <input type="text" name="nombre" class="form-control" maxlength="150">
+  </div>
+  <div class="form-check mb-2">
+    <input type="checkbox" name="cortesia" id="cortesia" class="form-check-input">
+    <label for="cortesia" class="form-check-label">Es una cortesía: sin costo, y queda registrado quién la entregó</label>
+  </div>
+  <div class="form-check mb-3">
+    <input type="checkbox" name="enviar" id="enviar" class="form-check-input" checked>
+    <label for="enviar" class="form-check-label">Enviar los tickets por correo</label>
+  </div>
+
   <button type="submit" class="btn btn-success">Generar tickets</button>
 </form>
 

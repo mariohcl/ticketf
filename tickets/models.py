@@ -20,6 +20,15 @@ class TipoTicket(models.Model):
     creado_en = models.DateTimeField(auto_now_add=True)
     is_parking = models.BooleanField(default=False)
 
+    cupo = models.PositiveIntegerField(null=True, blank=True, help_text="Vacío: sin límite propio.")
+    venta_desde = models.DateTimeField("Venta desde", null=True, blank=True)
+    venta_hasta = models.DateTimeField("Venta hasta", null=True, blank=True)
+    min_por_orden = models.PositiveSmallIntegerField("Mínimo por compra", default=1, validators=[MinValueValidator(1)])
+    maximo_por_orden = models.PositiveSmallIntegerField(
+        "Máximo por compra", default=10, validators=[MinValueValidator(1)],
+        help_text="Los estacionamientos son siempre uno por compra.",
+    )
+
     class Meta:
         unique_together = ("evento", "nombre")
         ordering = ("-creado_en",)
@@ -37,7 +46,26 @@ class TipoTicket(models.Model):
 
     @property
     def max_por_orden(self) -> int:
-        return 1 if self.is_parking else 10
+        return 1 if self.is_parking else self.maximo_por_orden
+
+
+class EtapaPrecio(models.Model):
+    """
+    Precio especial por un tiempo o una cantidad: preventa, general, última hora.
+    Rige la primera que siga abierta; cuando se acaban todas, vale el precio del tipo.
+    """
+    tipo = models.ForeignKey(TipoTicket, on_delete=models.CASCADE, related_name="etapas")
+    nombre = models.CharField(max_length=60)
+    precio = models.PositiveIntegerField()
+    hasta = models.DateTimeField("Hasta", null=True, blank=True)
+    cupo = models.PositiveIntegerField(null=True, blank=True, validators=[MinValueValidator(1)])
+    posicion = models.PositiveSmallIntegerField("Orden", default=1)
+
+    class Meta:
+        ordering = ("posicion", "id")
+
+    def __str__(self):
+        return f"{self.nombre} · {self.tipo.nombre}"
 
 
 class DiscountCode(models.Model):

@@ -124,7 +124,7 @@ def _tickets_de(user):
     if not user.email_verificado:
         return Ticket.objects.none()
     return Ticket.objects.filter(
-        Q(orden__comprador_email__iexact=user.email) | Q(asistente_email__iexact=user.email)
+        Q(orden__comprador_email__iexact=user.email, traspasado=False) | Q(asistente_email__iexact=user.email)
     ).select_related("evento", "tipo", "orden")
 
 

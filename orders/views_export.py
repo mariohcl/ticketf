@@ -26,7 +26,7 @@ def export_event_tickets_csv(request, event_id):
 
     tickets = (
         Ticket.objects
-        .filter(evento=evento)
+        .filter(evento=evento, orden__estado__in=["pagada", "devuelta"])
         .select_related("orden", "tipo", "evento")
         .order_by("id")
     )
@@ -38,7 +38,8 @@ def export_event_tickets_csv(request, event_id):
         yield "\ufeff"  # para que Excel muestre bien las tildes
         yield escritor.writerow([
             "ticket_id", "tipo_ticket", "comprador_email",
-            "asistente_email", "estado", "used_at", "evento", "orden_id"
+            "asistente_email", "estado", "used_at", "evento", "orden_id",
+            "asistente_nombre", "precio", "patente"
         ])
         for t in tickets.iterator():
             yield escritor.writerow([_celda(v) for v in (
@@ -50,6 +51,9 @@ def export_event_tickets_csv(request, event_id):
                 localtime(t.used_at).isoformat() if t.used_at else "",
                 t.evento.nombre,
                 t.orden_id,
+                t.asistente_nombre,
+                t.precio,
+                t.orden.patente if t.tipo.is_parking else "",
             )])
 
     resp = StreamingHttpResponse(generate(), content_type="text/csv; charset=utf-8")

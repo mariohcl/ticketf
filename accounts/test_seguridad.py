@@ -23,10 +23,12 @@ PUBLICAS = {
     "accounts:password_reset_complete",
     "orders:public-home", "orders:public-event", "orders:public-checkout-step1", "orders:public-checkout-step3",
     "orders:public-checkout-pay", "orders:public-checkout-create", "orders:public-checkout-success",
-    "orders:public-order-pdf", "orders:webpay-return", "orders:api-promo-validar", "orders:shared_code_validate",
+    "orders:public-order-pdf", "orders:webpay-return", "orders:public-checkout-reservar",
+    "orders:public-checkout-cancelar", "orders:public-ticket", "orders:ticket-nombre", "orders:ticket-traspasar",
+    "orders:public-recuperar", "orders:api-promo-validar", "orders:shared_code_validate",
     "orders:ticket_qr",  # hay que conocer el código secreto del ticket
 }
-STAFF = {"orders:validator", "orders:validate", "accounts:select_account", "accounts:admin_dashboard"}
+STAFF = {"orders:validator", "orders:validate", "orders:validate-manual", "orders:contador", "orders:buscar-asistente", "accounts:select_account", "accounts:admin_dashboard"}
 DEL_USUARIO = {
     "accounts:profile", "accounts:profile_api", "accounts:user_ticket_detail", "orders:ticket_pdf_user",
     "accounts:verificar_correo", "accounts:reenviar_verificacion", "accounts:dos_pasos",
@@ -251,7 +253,11 @@ class AuditoriaTests(BaseTestCase):
         self.client.force_login(self.admin)
         self.client.post(
             reverse("tickets:edit", args=[self.evento.id, self.general.id]),
-            {"nombre": "General", "precio": "18000", "access_policy": "un_dia", "reentry_rule": "ilimitado", "activo": "on"},
+            {
+                "nombre": "General", "precio": "18000", "access_policy": "un_dia", "reentry_rule": "ilimitado",
+                "activo": "on", "min_por_orden": 1, "maximo_por_orden": 10,
+                "etapas-TOTAL_FORMS": 0, "etapas-INITIAL_FORMS": 0,
+            },
         )
         r = RegistroAuditoria.objects.get(accion="Cambió un precio")
         self.assertEqual((r.usuario, r.cuenta, r.ip), (self.admin, self.cuenta, "127.0.0.1"))

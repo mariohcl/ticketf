@@ -55,6 +55,25 @@
   </div>
 </div>
 
+<!-- Ventas -->
+<h3 class="analitica-titulo">Ventas</h3>
+<div class="table-responsive">
+<table class="table">
+  <tr><th>Bruto</th><th>Descuentos</th><th>Devoluciones</th><th>Comisión</th><th>Neto</th></tr>
+  <tr>
+    <td>${{ dinero.bruto }}</td><td>${{ dinero.descuentos }}</td><td>${{ dinero.devoluciones }}</td>
+    <td>${{ dinero.comision }}</td><td><strong>${{ dinero.neto }}</strong></td>
+  </tr>
+</table>
+<table class="table">
+  <tr><th>Tipo</th><th>Vendidas</th><th>Disponibles</th></tr>
+  {% for v in ventas %}
+  <tr><td>{{ v.nombre }}{% if not v.activo %} (inactivo){% endif %}</td><td>{{ v.vendidas }}</td><td>{% if v.disponibles is None %}Sin límite{% else %}{{ v.disponibles }}{% endif %}</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% if disponibles is not None %}<p>Quedan {{ disponibles }} de {{ evento.cupo }} entradas del evento.</p>{% endif %}
+
 <!-- Asistencia general (barra de progreso KPI) -->
 <div class="mt-5">
   <h3 class="analitica-titulo">Asistencia general</h3>
@@ -110,6 +129,13 @@
   </a>
   <a href="{% url 'orders:event-financial-report' evento.id %}" class="btn btn-outline-primary mt-4 a-site">
     Ver reporte financiero
+  </a>
+
+  <a href="{% url 'orders:asistentes' evento.id %}" class="btn btn-outline-primary mt-4 a-site">
+    Lista de asistentes
+  </a>
+  <a href="{% url 'orders:evento-avisos' evento.id %}" class="btn btn-outline-primary mt-4 a-site">
+    Avisos y devoluciones
   </a>
 
   <a href="{% url 'events:list' %}" class="btn btn-outline-secondary mt-4 a-site back">Volver a eventos</a>

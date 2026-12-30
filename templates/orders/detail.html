@@ -4,21 +4,14 @@
 
 <div class="container container-int">
 <h1>Orden #{{ orden.id }} — {{ orden.evento.nombre }}</h1>
-<p><b>Comprador:</b> {{ orden.comprador_email }}</p>
+<p><b>Comprador:</b> {{ orden.comprador_nombre }} {{ orden.comprador_email }}</p>
+{% if orden.patente %}<p><b>Patente:</b> {{ orden.patente }}</p>{% endif %}
+{% if orden.creada_por %}<p><b>Creada por:</b> {{ orden.creada_por }}</p>{% endif %}
+<p><b>Correo con los tickets:</b> {{ orden.get_correo_estado_display }}{% if orden.correo_estado == "error" %}. Revisa la dirección y usa "Enviar todos los tickets".{% endif %}</p>
 <p><b>Estado:</b> {{ orden.get_estado_display }}{% if orden.medio_pago %} · {{ orden.get_medio_pago_display }}{% endif %}</p>
 <p><b>Total:</b> ${{ orden.total }}{% if orden.descuento %} (descuento de ${{ orden.descuento }}{% if orden.codigo_descuento %}, código {{ orden.codigo_descuento }}{% endif %}){% endif %}</p>
 
-{# Mensajes flash (por si usas django.contrib.messages) #}
-{% if messages %}
-  <div class="mb-3">
-    {% for message in messages %}
-      <div class="alert alert-{{ message.tags|default:'info' }} mb-2" role="alert">
-        {{ message }}
-      </div>
-    {% endfor %}
-  </div>
-{% endif %}
-
+<div class="table-responsive">
 <table class="table align-middle">
   <thead>
     <tr>
@@ -117,6 +110,7 @@
   {% endfor %}
   </tbody>
 </table>
+</div>
 
 <br>
 <br>
@@ -154,6 +148,40 @@
     <button type="submit" class="btn btn-outline-primary btn-site">Enviar todos los tickets</button>
   </div>
 </form>
+
+{% if orden.estado == "pagada" %}
+<h2 class="sub-title">Devolver</h2>
+<form method="post" action="{% url 'orders:devolver' orden.id %}" class="mb-3" style="max-width:480px;"
+      data-confirmar="¿Devolver el dinero? Las entradas se anulan y no se puede deshacer.">
+  {% csrf_token %}
+  <p>Marca las entradas que vas a devolver. Si no marcas ninguna, se devuelven todas las vigentes.</p>
+  {% for t in tickets %}{% if t.estado == "disponible" %}
+  <label class="d-block"><input type="checkbox" name="tickets" value="{{ t.id }}"> #{{ t.id }} · {{ t.tipo.nombre }} · ${{ t.precio }}{% if t.asistente_nombre %} · {{ t.asistente_nombre }}{% endif %}</label>
+  {% endif %}{% endfor %}
+  <input name="motivo" class="form-control my-2" maxlength="255" placeholder="Motivo" aria-label="Motivo" required>
+  <button class="btn btn-outline-danger">Devolver</button>
+</form>
+{% endif %}
+
+{% if devoluciones %}
+<h2 class="sub-title">Devoluciones</h2>
+<table class="table">
+  <tr><th>Fecha</th><th>Monto</th><th>Motivo</th><th>Estado</th><th></th></tr>
+  {% for d in devoluciones %}
+  <tr>
+    <td>{{ d.creada_en|date:"d-m-Y H:i" }}</td><td>${{ d.monto }}</td><td>{{ d.motivo }}</td>
+    <td>{{ d.get_estado_display }}<br><small>{{ d.detalle }}</small></td>
+    <td>{% if d.estado == "por_revisar" %}
+      <form method="post" action="{% url 'orders:devolucion-resolver' d.id %}" class="d-flex gap-2">
+        {% csrf_token %}
+        <button class="btn btn-sm btn-outline-primary" name="resultado" value="hecha">Sí se devolvió</button>
+        <button class="btn btn-sm btn-outline-secondary" name="resultado" value="no">No se devolvió</button>
+      </form>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
 
 <a class="btn btn-outline-secondary a-site" href="{% url 'orders:list' %}">Volver a órdenes</a>
 

@@ -1,28 +1,30 @@
-import json
 import logging
+import uuid
 
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.csrf import csrf_exempt
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from accounts.limites import limitar
+from accounts.limites import anotar, limitar
 from core.webpay import wb
 from events.models import Evento
 from orders.services.checkout import (
     CompraError,
-    corresponde,
     crear_orden_pendiente,
-    datos_de_pago,
-    esta_autorizado,
     finalizar_pago_y_generar_codigo,
+    revisar_maximo_por_persona,
 )
-from orders.services.correo import enviar_confirmacion
-from tickets.models import TipoTicket
-from .forms import CompradorForm
-from .models import Orden
+from orders.services.correo import enviar_confirmacion, enviar_recuperacion, enviar_ticket
+from orders.services.cupos import reserva_viva, tipos_para_vender
+from orders.services.pagos import resolver_pago
+from orders.services.traspaso import traspasar
+from .forms import CompradorForm, CorreoForm, TraspasoForm
+from .models import Orden, Ticket
+from .utils import qr_data_url
 
 logger = logging.getLogger(__name__)
 
@@ -41,13 +43,42 @@ def event_public_detail(request, slug):
 
 def checkout_step1(request, slug):
     event = get_object_or_404(Evento.objects.a_la_venta(), slug=slug)
-    # Mostrar sólo tipos activos; si luego agregás visibilidad por fechas/stock, lo ajustamos aquí
-    tipos = TipoTicket.objects.filter(evento=event, activo=True).order_by("nombre")
+    tipos = tipos_para_vender(event)
     context = {
         "event": event,
         "tipos": tipos,
+        "se_puede_comprar": any(t.estado_venta == "disponible" for t in tipos),
+        # Si algo falló, la persona no vuelve a elegir desde cero
+        "elegido": request.session.pop("carrito", {}),
     }
     return render(request, "orders/public_checkout_step1.html", context)
+
+
+@require_POST
+@limitar("reservar", 30, 10)
+def checkout_reservar(request, slug):
+    """Aparta las entradas elegidas y pasa a los datos del comprador."""
+    evento = get_object_or_404(Evento.objects.a_la_venta(), slug=slug)
+    elegido = {k[9:]: v for k, v in request.POST.items() if k.startswith("cantidad_")}
+
+    # Una reserva por persona y evento: la nueva suelta la anterior
+    reservas = request.session.get("reservas", {})
+    Orden.objects.filter(reserva_viva(), codigo=reservas.get(str(evento.id))).update(
+        estado="vencida", reserva_hasta=None
+    )
+    try:
+        orden = crear_orden_pendiente(
+            evento=evento,
+            items=[{"tipo_ticket_id": k, "cantidad": v or 0} for k, v in elegido.items()],
+            promo_code=request.POST.get("promo_code"),
+        )
+    except CompraError as e:
+        messages.error(request, str(e))
+        request.session["carrito"] = elegido
+        return redirect("orders:public-checkout-step1", slug=slug)
+
+    request.session["reservas"] = {**reservas, str(evento.id): str(orden.codigo)}
+    return redirect("orders:public-checkout-step3", codigo=orden.codigo)
 
 
 
@@ -58,7 +89,11 @@ def public_checkout_success(request, codigo):
     orden = get_object_or_404(Orden, codigo=codigo, estado="pagada")
     if not orden.enlace_vigente():
         return _pagina_error(request, orden.evento, "link-expired")
-    tickets = orden.tickets.exclude(estado="anulado").select_related("tipo")
+    # Las traspasadas ya son de otra persona: se nombran, pero sin su código
+    tickets = [
+        t for t in orden.tickets.select_related("tipo", "evento", "orden")
+        if t.estado != "anulado"
+    ]
 
     contexto = {
         "orden": orden,
@@ -70,90 +105,102 @@ def public_checkout_success(request, codigo):
 
 
 
-def checkout_step3_form(request, slug):
-    event = get_object_or_404(Evento.objects.a_la_venta(), slug=slug)
+def _reserva_o_nada(codigo):
+    return (
+        Orden.objects.select_related("evento").filter(reserva_viva(), codigo=codigo).first()
+    )
 
-    buyer = None
-    if request.user.is_authenticated:
-        u = request.user
-        profile = getattr(u, "profile", None)
 
-        buyer = {
-            # Datos personales
-            "nombres": getattr(profile, "nombres", "") or getattr(u, "first_name", ""),
-            "apellido1": getattr(profile, "apellido1", "") or getattr(u, "last_name", ""),
-            "apellido2": getattr(profile, "apellido2", ""),
+def _reserva_vencida(request, codigo):
+    """La orden ya no aparta nada: si se pagó va a los tickets, si no, a comprar de nuevo."""
+    orden = get_object_or_404(Orden.objects.select_related("evento"), codigo=codigo)
+    if orden.estado == "pagada":
+        return redirect("orders:public-checkout-success", codigo=orden.codigo)
+    messages.error(request, "Se acabó el tiempo de tu reserva. Elige tus entradas de nuevo.")
+    return redirect("orders:public-checkout-step1", slug=orden.evento.slug)
 
-            # Email
-            "email": u.email or "",
-            "email2": u.email or "",
 
-            # Teléfono
-            "telefono": getattr(profile, "telefono_movil", ""),
+@never_cache
+def checkout_step3_form(request, codigo):
+    orden = _reserva_o_nada(codigo)
+    if not orden:
+        return _reserva_vencida(request, codigo)
 
-            # Documento (si los tienes en el perfil)
-            "doc_tipo": (getattr(profile, "tipo_doc", "") or "RUT").lower(),  # "rut" o "passport"
-            "documento": getattr(profile, "numero_documento", ""),
+    datos = {"email": orden.comprador_email, "nombre": orden.comprador_nombre}
+    if request.user.is_authenticated and not orden.comprador_email:
+        datos = {"email": request.user.email, "nombre": request.user.get_full_name()}
 
-            # Ubicación
-            "pais": getattr(profile, "pais", "") or "CL",
-            "region": getattr(profile, "region", ""),
-            "ciudad": getattr(profile, "ciudad", ""),
-            "comuna": getattr(profile, "comuna", ""),
+    return render(request, "orders/public_checkout_step3.html", {
+        "event": orden.evento,
+        "orden": orden,
+        "items": orden.items.select_related("tipo", "etapa"),
+        "datos": datos,
+        "pide_patente": orden.items.filter(tipo__is_parking=True).exists(),
+        "segundos": max(0, int((orden.reserva_hasta - timezone.now()).total_seconds())),
+    })
 
-            # Empresa / cargo / rubro (si existen en el perfil)
-            "empresa": getattr(profile, "empresa", ""),
-            "cargo": getattr(profile, "cargo", ""),
-            "rubro": getattr(profile, "rubro", ""),
-        }
 
-    context = {
-        "event": event,
-        "buyer": buyer,
-    }
-    return render(request, "orders/public_checkout_step3.html", context)
+@require_POST
+def checkout_cancelar(request, codigo):
+    """Suelta las entradas para que otra persona las pueda comprar."""
+    orden = get_object_or_404(Orden.objects.select_related("evento"), codigo=codigo)
+    Orden.objects.filter(reserva_viva(), pk=orden.pk).update(estado="anulada", reserva_hasta=None)
+    return redirect("orders:public-event", slug=orden.evento.slug)
 
 
 @require_POST
 @limitar("comprar", 30, 10)
-def public_checkout_pay(request, slug):
+def public_checkout_pay(request, codigo):
     """
-    Crea la orden pendiente con lo que eligió la persona e inicia el pago en Webpay.
+    Guarda los datos del comprador e inicia el pago en Webpay.
 
-    Del navegador se reciben tipos, cantidades, código y correo. Nunca montos.
+    Del navegador se reciben solo nombre, correo y patente. El monto es el de la reserva.
     """
-    evento = get_object_or_404(Evento.objects.a_la_venta(), slug=slug)
+    orden = _reserva_o_nada(codigo)
+    if not orden:
+        return _reserva_vencida(request, codigo)
+    evento = orden.evento
+    get_object_or_404(Evento.objects.a_la_venta(), pk=evento.pk)
 
-    form = CompradorForm(request.POST)
+    items = list(orden.items.select_related("tipo"))
+    form = CompradorForm(request.POST, pide_patente=any(i.tipo.is_parking for i in items))
     if not form.is_valid():
-        messages.error(request, "Ingresa un correo válido para recibir tus tickets.")
-        return redirect("orders:public-checkout-step3", slug=slug)
+        for errores in form.errors.values():
+            messages.error(request, errores[0])
+        return redirect("orders:public-checkout-step3", codigo=codigo)
 
+    orden.comprador_email = form.cleaned_data["email"].lower()
+    orden.comprador_nombre = form.cleaned_data["nombre"]
+    orden.patente = form.cleaned_data["patente"]
     try:
-        items = json.loads(request.POST.get("items") or "[]")
-    except ValueError:
-        items = []
-
-    try:
-        orden = crear_orden_pendiente(
-            evento=evento,
-            comprador_email=form.cleaned_data["email"].lower(),
-            items=items,
-            promo_code=request.POST.get("promo_code"),
+        revisar_maximo_por_persona(
+            evento, orden.comprador_email, [{"tipo": i.tipo, "cantidad": i.cantidad} for i in items]
         )
     except CompraError as e:
         messages.error(request, str(e))
-        return redirect("orders:public-checkout-step1", slug=slug)
+        return redirect("orders:public-checkout-step3", codigo=codigo)
+
+    # Cada intento lleva un número nuevo. Si paga con uno anterior, Webpay lo revierte solo,
+    # porque nadie lo confirma.
+    orden.estado = "pendiente"
+    orden.buy_order = f"TF{orden.id}-{uuid.uuid4().hex[:8]}"
+    orden.webpay_token = None
+    guardada = Orden.objects.filter(reserva_viva(), pk=orden.pk).update(**{
+        c: getattr(orden, c)
+        for c in ("comprador_email", "comprador_nombre", "patente", "estado", "buy_order", "webpay_token")
+    })
+    if not guardada:
+        return _reserva_vencida(request, codigo)
 
     # Entradas gratuitas o 100% descontadas: no pasan por Webpay
     if orden.total == 0:
-        finalizar_pago_y_generar_codigo(orden, medio_pago="gratis")
-        enviar_confirmacion(orden, request)
+        if finalizar_pago_y_generar_codigo(orden, medio_pago="gratis"):
+            enviar_confirmacion(orden, request)
         return redirect("orders:public-checkout-success", codigo=orden.codigo)
 
     # URL a la que Webpay volverá después del pago
     return_url = request.build_absolute_uri(
-        reverse("orders:webpay-return", kwargs={"slug": slug})
+        reverse("orders:webpay-return", kwargs={"slug": evento.slug})
     )
 
     try:
@@ -166,12 +213,10 @@ def public_checkout_pay(request, slug):
         token, url = resp["token"], resp["url"]
     except Exception:
         logger.exception("Webpay no pudo iniciar el pago de la orden %s", orden.id)
-        orden.estado = "rechazada"
-        orden.save(update_fields=["estado"])
-        return _pagina_error(request, evento, "webpay-error")
+        Orden.objects.filter(pk=orden.pk, estado="pendiente").update(estado="rechazada")
+        return _pagina_error(request, evento, "webpay-error", orden)
 
-    orden.webpay_token = token
-    orden.save(update_fields=["webpay_token"])
+    Orden.objects.filter(pk=orden.pk).update(webpay_token=token)
 
     # Redirigimos al formulario de Webpay con el token_ws
     return redirect(f"{url}?token_ws={token}")
@@ -181,7 +226,10 @@ def _pagina_error(request, evento, reason, orden=None):
     return render(
         request,
         "orders/public_checkout_error.html",
-        {"event": evento, "reason": reason, "orden": orden},
+        {
+            "event": evento, "reason": reason, "orden": orden,
+            "reserva_viva": bool(orden and _reserva_o_nada(orden.codigo)),
+        },
     )
 
 
@@ -217,11 +265,13 @@ def webpay_return(request, slug):
     if token_anulado:
         if orden:
             Orden.objects.filter(pk=orden.pk, estado="pendiente").update(estado="anulada")
-        return _pagina_error(request, evento, "cancelled")
+        return _pagina_error(request, evento, "cancelled", orden)
 
     if not token:
         reason = "timeout" if datos.get("TBK_ORDEN_COMPRA") else "missing-token"
-        return _pagina_error(request, evento, reason)
+        # El número de intento lleva una parte al azar: solo lo conoce quien inició el pago
+        orden = Orden.objects.filter(buy_order=datos.get("TBK_ORDEN_COMPRA") or None).first()
+        return _pagina_error(request, evento, reason, orden)
 
     if not orden:
         return _pagina_error(request, evento, "missing-order")
@@ -237,21 +287,82 @@ def webpay_return(request, slug):
         logger.exception("No se pudo confirmar ni consultar la orden %s", orden.id)
         return _pagina_error(request, evento, "unconfirmed", orden)
 
-    if not esta_autorizado(tx):
-        Orden.objects.filter(pk=orden.pk).exclude(
-            estado__in=["pagada", "devuelta"]
-        ).update(estado="rechazada")
-        return _pagina_error(request, evento, "not-authorized")
+    resultado = resolver_pago(orden, tx, request)
+    if resultado == "pagada":
+        return redirect("orders:public-checkout-success", codigo=orden.codigo)
+    reason = {"rechazada": "not-authorized", "sin_cupo": "sold-out"}.get(resultado, "unconfirmed")
+    orden.refresh_from_db()
+    return _pagina_error(request, evento, reason, orden)
 
-    if not corresponde(tx, orden):
-        logger.error("El pago de la orden %s no coincide con lo cobrado", orden.id)
-        return _pagina_error(request, evento, "unconfirmed", orden)
 
-    es_nueva = finalizar_pago_y_generar_codigo(
-        orden,
-        medio_pago="webpay",
-        datos_pago=datos_de_pago(tx),
+# ---------- Después de comprar ----------
+def _se_puede_cambiar(ticket):
+    """Nombre y traspaso: solo entradas sin usar, de una compra vigente y antes de que termine el evento."""
+    fin = ticket.evento.fecha_termino or ticket.evento.fecha_inicio
+    return (
+        ticket.estado == "disponible" and ticket.orden.estado == "pagada" and ticket.evento.estado != "cancelado"
+        and (not fin or timezone.localdate() <= fin)
+        and not ticket.devoluciones.filter(estado="por_revisar").exists()
     )
-    if es_nueva:
-        enviar_confirmacion(orden, request)
-    return redirect("orders:public-checkout-success", codigo=orden.codigo)
+
+
+@never_cache
+def public_ticket(request, code):
+    """La entrada en el celular. Quien tiene el código la puede usar, igual que con el QR."""
+    ticket = get_object_or_404(Ticket.objects.select_related("tipo", "evento", "orden"), code=code)
+    if ticket.estado == "anulado" or not ticket.orden.enlace_vigente():
+        return _pagina_error(request, ticket.evento, "ticket-cancelled")
+    return render(request, "orders/public_ticket.html", {
+        "ticket": ticket, "qr": qr_data_url(str(ticket.code)), "se_puede_cambiar": _se_puede_cambiar(ticket),
+    })
+
+
+@require_POST
+@limitar("cambiar-ticket", 40, 10)
+def ticket_nombre(request, code):
+    ticket = get_object_or_404(Ticket.objects.select_related("tipo", "evento", "orden"), code=code)
+    if _se_puede_cambiar(ticket):
+        ticket.asistente_nombre = " ".join(request.POST.get("nombre", "").split())[:150]
+        ticket.save(update_fields=["asistente_nombre"])
+        messages.success(request, "Guardamos el nombre.")
+    else:
+        messages.error(request, "Esta entrada ya no se puede cambiar.")
+    return redirect("orders:public-ticket", code=ticket.code)
+
+
+@limitar("traspasar", 20, 10)
+def ticket_traspasar(request, code):
+    """Anula el código actual y emite otro a nombre de la persona nueva."""
+    ticket = get_object_or_404(Ticket.objects.select_related("tipo", "evento", "orden"), code=code)
+    if not ticket.evento.permite_traspaso or not _se_puede_cambiar(ticket):
+        messages.error(request, "Esta entrada no se puede traspasar.")
+        return redirect("orders:public-ticket", code=ticket.code)
+
+    form = TraspasoForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        de = ticket.asistente_nombre or ticket.orden.comprador_nombre or "Alguien"
+        nuevo = traspasar(ticket, **form.cleaned_data)
+        if not nuevo:
+            messages.error(request, "Esta entrada ya no se puede traspasar.")
+            return redirect("orders:public-ticket", code=ticket.code)
+        enviado = enviar_ticket(
+            nuevo, "orders/email_traspaso.txt", f"Tu entrada para {nuevo.evento.nombre}", request, de=de
+        )
+        return render(request, "orders/public_traspaso_listo.html", {"ticket": nuevo, "enviado": enviado})
+    return render(request, "orders/public_traspaso.html", {"ticket": ticket, "form": form})
+
+
+@limitar("recuperar-entradas", 5, 60)
+def recuperar_entradas(request):
+    """
+    Envía los enlaces al correo de la compra. La respuesta es siempre la misma,
+    para no revelar quién compró.
+    """
+    if request.method == "POST":
+        form = CorreoForm(request.POST)
+        if form.is_valid():
+            email = form.cleaned_data["email"].lower()
+            if anotar("recuperar-correo", email, 60) <= 3:
+                enviar_recuperacion(email, request)
+        return render(request, "orders/public_recuperar.html", {"listo": True})
+    return render(request, "orders/public_recuperar.html", {"listo": False})

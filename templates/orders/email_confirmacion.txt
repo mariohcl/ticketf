@@ -1,14 +1,16 @@
-{% autoescape off %}Hola,
+{% autoescape off %}Hola{% if orden.comprador_nombre %} {{ orden.comprador_nombre }}{% endif %},
 
-Tu compra para {{ orden.evento.nombre }} está lista.
+Tu compra para {{ orden.evento.nombre }} está lista. Van tus tickets en el PDF adjunto.
 
-Orden: #{{ orden.id }}
-Total: ${{ orden.total }}
+Orden #{{ orden.id }}
+{% for i in items %}{{ i.cantidad }} × {{ i.tipo.nombre }}{% if i.etapa %} ({{ i.etapa.nombre }}){% endif %}: ${{ i.subtotal }}
+{% endfor %}{% if orden.descuento %}Descuento: -${{ orden.descuento }}
+{% endif %}Total: ${{ orden.total }}
 
-Mira y descarga tus tickets aquí:
+Aquí puedes ver los códigos en el celular, poner el nombre de cada asistente o traspasar una entrada:
 {{ enlace }}
 
-Guarda este correo y no lo compartas: quien tenga el enlace puede ver tus tickets.
+No compartas este correo: quien tenga el enlace puede usar tus tickets.
 
 Saludos,
 El equipo de Ticket-F

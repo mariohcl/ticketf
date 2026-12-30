@@ -5,7 +5,7 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from accounts.models import LimiteIntentos, RegistroAuditoria
-from orders.models import Orden, ValidationLog
+from orders.models import AvisoEnvio, Orden, ValidationLog
 from orders.services.datos import anonimizar_ordenes, evento_terminado
 
 
@@ -37,4 +37,5 @@ class Command(BaseCommand):
         anonimizar_ordenes(ordenes)
         validaciones.update(ip=None, user_agent="")
         actividad.update(ip=None)
+        AvisoEnvio.objects.filter(aviso__creado_en__lt=limite).delete()
         intentos.delete()

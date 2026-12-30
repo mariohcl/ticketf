@@ -5,19 +5,37 @@ from django.db.models import ProtectedError
 from accounts.auditoria import auditar
 from accounts.utils import get_current_cuenta, require_role
 from events.models import Evento
-from .models import TipoTicket
+from .models import EtapaPrecio, TipoTicket
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET
+
+class FechaHora(forms.DateTimeInput):
+    def __init__(self):
+        super().__init__(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M")
+
+
+EtapasFormSet = forms.inlineformset_factory(
+    TipoTicket, EtapaPrecio, fields=["nombre", "precio", "hasta", "cupo", "posicion"],
+    widgets={"hasta": FechaHora()}, extra=2, max_num=6,
+)
+
 
 class TipoForm(forms.ModelForm):
     class Meta:
         model = TipoTicket
-        fields = ["nombre","precio","access_policy","reentry_rule","includes_congress","is_vip","is_free","valid_day","is_parking","activo"]
+        fields = ["nombre","precio","access_policy","reentry_rule","includes_congress","is_vip","is_free","valid_day","is_parking","activo",
+                  "cupo","venta_desde","venta_hasta","min_por_orden","maximo_por_orden"]
+        widgets = {"venta_desde": FechaHora(), "venta_hasta": FechaHora(), "valid_day": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
 
     def clean(self):
         cleaned = super().clean()
         if cleaned.get("valid_day") and cleaned.get("access_policy") != "un_dia":
             self.add_error("valid_day", "Solo se usa en tickets de un día. Déjalo vacío.")
+        desde, hasta = cleaned.get("venta_desde"), cleaned.get("venta_hasta")
+        if desde and hasta and hasta <= desde:
+            self.add_error("venta_hasta", "La venta debe terminar después de comenzar.")
+        if not cleaned.get("is_parking") and (cleaned.get("min_por_orden") or 1) > (cleaned.get("maximo_por_orden") or 1):
+            self.add_error("maximo_por_orden", "El máximo no puede ser menor que el mínimo.")
         return cleaned
 
 def _evento_del_tenant(request, event_id):
@@ -33,11 +51,14 @@ def type_list(request, event_id):
 def type_create(request, event_id):
     evento = _evento_del_tenant(request, event_id)
     form = TipoForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    etapas = EtapasFormSet(request.POST or None, prefix="etapas")
+    if request.method == "POST" and form.is_valid() and etapas.is_valid():
         t = form.save(commit=False); t.evento = evento; t.save()
+        etapas.instance = t
+        etapas.save()
         auditar(request, "Creó un tipo de ticket", f"#{t.id} {t.nombre}, ${t.precio_venta}")
         return redirect("tickets:list", event_id=evento.id)
-    return render(request, "tickets/form.html", {"form": form, "evento": evento, "title": "Crear tipo"})
+    return render(request, "tickets/form.html", {"form": form, "etapas": etapas, "evento": evento, "title": "Crear tipo"})
 
 @require_role("superadmin", "admin")
 def type_edit(request, event_id, pk):
@@ -45,14 +66,18 @@ def type_edit(request, event_id, pk):
     obj = get_object_or_404(TipoTicket, pk=pk, evento=evento)
     antes = obj.precio_venta
     form = TipoForm(request.POST or None, instance=obj)
-    if request.method == "POST" and form.is_valid():
+    etapas = EtapasFormSet(request.POST or None, instance=obj, prefix="etapas")
+    if request.method == "POST" and form.is_valid() and etapas.is_valid():
         form.save()
+        etapas.save()
+        if etapas.has_changed():
+            auditar(request, "Cambió las etapas de precio", f"tipo #{obj.id}")
         if obj.precio_venta != antes:
             auditar(request, "Cambió un precio", f"tipo #{obj.id}: de ${antes} a ${obj.precio_venta}")
         elif form.changed_data:
             auditar(request, "Editó un tipo de ticket", f"#{obj.id}: {', '.join(form.changed_data)}")
         return redirect("tickets:list", event_id=evento.id)
-    return render(request, "tickets/form.html", {"form": form, "evento": evento, "title": "Editar tipo"})
+    return render(request, "tickets/form.html", {"form": form, "etapas": etapas, "evento": evento, "title": "Editar tipo"})
 
 @require_role("superadmin", "admin")
 def type_delete(request, event_id, pk):

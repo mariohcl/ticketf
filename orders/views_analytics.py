@@ -5,6 +5,8 @@ from django.http import JsonResponse
 from accounts.utils import get_current_cuenta, require_role
 from events.models import Evento
 from .models import Ticket
+from .services.cupos import Cupos
+from .services.ventas import liquidacion, ventas_por_tipo
 from .utils import fecha_o_nada
 
 
@@ -62,7 +64,13 @@ def resumen_tickets(tickets):
 def event_summary(request, event_id):
     cuenta = get_current_cuenta(request)
     evento = get_object_or_404(Evento, pk=event_id, cuenta=cuenta)
-    contexto = {"evento": evento, **resumen_tickets(Ticket.objects.filter(evento=evento))}
+    contexto = {
+        "evento": evento,
+        **resumen_tickets(Ticket.objects.filter(evento=evento)),
+        "ventas": ventas_por_tipo(evento),
+        "dinero": liquidacion(evento),
+        "disponibles": Cupos(evento).libres_evento(),
+    }
     return render(request, "orders/event_dashboard.html", contexto)
 
 

@@ -627,3 +627,31 @@ input[type="password"]{
     font-size: 0.9rem;
     color: grey;
 }
+
+
+/* Compra */
+.compra-grid{display:grid;grid-template-columns:2fr 1fr;gap:18px;align-items:start;}
+.etapa{display:grid;grid-template-columns:1fr 1fr;gap:10px;border:1px solid #ddd;border-radius:8px;padding:12px;margin-bottom:12px;}
+.etapa label{font-size:14px;}
+.etapa input:not([type="checkbox"]){width:100%;padding:8px;border:1px solid #ddd;border-radius:6px;}
+.main-footer nav a{white-space:nowrap;}
+
+@media (max-width: 768px){
+  .compra-grid{grid-template-columns:1fr;}
+
+  /* Cada tipo de entrada pasa a ser un bloque, sin desplazarse de lado */
+  .tabla-compra thead{display:none;}
+  .tabla-compra tr{display:block;padding:12px 0;border-bottom:1px solid #e6e6e6;}
+  .tabla-compra td,.tabla-compra th{display:block;border:0;padding:4px 0;}
+  .tabla-compra td:first-child{font-weight:700;}
+  .tabla-compra tfoot tr{display:flex;justify-content:space-between;}
+
+  .navbar-main > div{flex-wrap:wrap;gap:10px 16px !important;margin:8px 0 0 !important;}
+  .form-general,.form-ticket{width:100%;max-width:100%;padding-left:0;padding-right:0;}
+  .etapa{grid-template-columns:1fr;}
+
+  .main-footer .footer-row{flex-direction:column;gap:20px;}
+  .main-footer .footer-row .block-footer{width:100%;}
+  .main-footer .footer-row p{width:100%;max-width:100%;}
+  .main-footer ul{flex-wrap:wrap;}
+}

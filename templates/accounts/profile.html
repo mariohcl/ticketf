@@ -49,6 +49,7 @@
                 <strong>Evento:</strong> {{ t.evento.nombre }}<br>
                 <strong>Código:</strong> {{ t.code }}<br>
                 <strong>Tipo:</strong> {{ t.tipo.nombre }}<br>
+                <strong>Nombre:</strong> {{ t.asistente_nombre|default:"—" }}<br>
                 <strong>Estado:</strong> {{ t.estado }}<br>
                 <strong>Usado:</strong>
                   {% if t.used_at %}
@@ -76,9 +77,9 @@
               </a>
 
               <!-- Ver detalle -->
-              <a href="{% url 'accounts:user_ticket_detail' t.id %}"
+              <a href="{% url 'orders:public-ticket' t.code %}"
                  class="btn btn-link btn-sm a-site">
-                Ver detalle
+                Ver, poner nombre o traspasar
               </a>
 
             </div>

@@ -15,7 +15,7 @@ from orders.services.checkout import (
     finalizar_pago_y_generar_codigo,
 )
 from orders.services.correo import enviar_confirmacion
-from .forms import CompradorForm
+from .forms import CorreoForm
 
 
 def _leer_json(request):
@@ -50,7 +50,7 @@ def checkout_crear_orden(request):
         return JsonResponse({"detail": "Payload inválido."}, status=400)
 
     buyer = data.get("buyer") if isinstance(data.get("buyer"), dict) else {}
-    form = CompradorForm({"email": buyer.get("email") or data.get("comprador_email")})
+    form = CorreoForm({"email": buyer.get("email") or data.get("comprador_email")})
     if not form.is_valid():
         return JsonResponse({"detail": "Falta un correo válido."}, status=400)
 

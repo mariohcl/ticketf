@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Entrada traspasada{% endblock %}
+{% block content %}
+<div class="container container-int">
+<h1>Entrada traspasada</h1>
+{% if enviado %}
+<p>Le enviamos la entrada nueva a <strong>{{ ticket.asistente_email }}</strong>. La anterior ya no sirve.</p>
+{% else %}
+<div class="alert alert-warning">La entrada ya es de {{ ticket.asistente_nombre }}, pero no pudimos enviar el correo. Puede pedirla con su correo en "Recuperar entradas".</div>
+{% endif %}
+<a class="btn btn-primary a-site" href="{% url 'public:home' %}">Volver al inicio</a>
+</div>
+{% endblock %}

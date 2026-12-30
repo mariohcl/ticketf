@@ -1,5 +1,6 @@
 # accounts/models.py
 import uuid
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.conf import settings
 from django.contrib.auth.models import BaseUserManager, AbstractUser
@@ -57,6 +58,11 @@ class Cuenta(models.Model):
         max_length=20,
         choices=[("activa", "Activa"), ("suspendida", "Suspendida")],
         default="activa",
+    )
+    comision_porcentaje = models.DecimalField(
+        "Comisión de Ticket-F (%)", max_digits=5, decimal_places=2, default=0,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        help_text="Se descuenta de lo que recibe la productora. Vale para las ventas nuevas.",
     )
     creada_en = models.DateTimeField(auto_now_add=True)
 

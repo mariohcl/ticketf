@@ -20,7 +20,10 @@ class EventoForm(forms.ModelForm):
             "ubicacion",
             "banner",      
             "descripcion",
+            "cupo",
+            "cupo_cortesias",
             "max_por_persona",
+            "permite_traspaso",
             "codigo_compartido",
         ]
         widgets = {
@@ -83,6 +86,12 @@ def event_edit(request, pk):
         form.save()
         if form.changed_data:
             auditar(request, "Editó un evento", f"#{obj.id}: {', '.join(form.changed_data)}")
+        cambio = {"fecha_inicio", "fecha_termino", "ubicacion"} & set(form.changed_data)
+        if (cambio or ("estado" in form.changed_data and obj.estado == "cancelado")) and obj.tickets.filter(
+            orden__estado="pagada"
+        ).exclude(estado="anulado").exists():
+            messages.warning(request, "Este evento ya tiene entradas vendidas. Avisa el cambio a los asistentes.")
+            return redirect("orders:evento-avisos", event_id=obj.id)
         return redirect("events:list")
     return render(request, "events/form.html", {"form": form, "title": "Editar evento"})
 

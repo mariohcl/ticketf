@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Puertas{% endblock %}
+{% block content %}
+<div class="container container-int">
+<h1>Puertas — {{ cuenta.nombre }}</h1>
+<p>Si no creas ninguna, todo el equipo puede validar. Con puertas, cada persona del staff valida solo en las suyas.</p>
+<form method="post" class="d-flex gap-2 mb-4" style="max-width:420px;">
+  {% csrf_token %}
+  <input name="nombre" class="form-control" maxlength="80" placeholder="Ej: Acceso norte" aria-label="Nombre de la puerta" required>
+  <button class="btn btn-primary">Agregar</button>
+</form>
+{% for p in puertas %}
+<form method="post" action="{% url 'orders:puerta-editar' p.id %}" class="border rounded p-3 mb-3">
+  {% csrf_token %}
+  <h2 class="h5">{{ p.nombre }}</h2>
+  {% for m in staff %}
+  <label class="d-block"><input type="checkbox" name="staff" value="{{ m.usuario_id }}" {% if m.usuario_id in p.asignados %}checked{% endif %}> {{ m.usuario.first_name }} ({{ m.usuario.email }})</label>
+  {% empty %}
+  <p>Todavía no tienes staff. <a href="{% url 'accounts:equipo' %}">Agregar a alguien</a></p>
+  {% endfor %}
+  <button class="btn btn-sm btn-primary mt-2">Guardar</button>
+  <button class="btn btn-sm btn-outline-danger mt-2" name="accion" value="quitar">Quitar puerta</button>
+</form>
+{% endfor %}
+<a class="btn btn-outline-secondary a-site" href="{% url 'accounts:admin_dashboard' %}">Volver</a>
+</div>
+{% endblock %}

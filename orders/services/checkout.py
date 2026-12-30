@@ -1,29 +1,31 @@
 # orders/services/checkout.py
-import uuid
 from datetime import timedelta
-from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import F, Sum
 from django.utils import timezone
 
+from events.models import Evento
 from orders.models import Orden, OrdenItem, SharedPurchaseCode, Ticket
+from .cupos import MINUTOS_RESERVA, Cupos, reserva_viva
 from tickets.models import DiscountCode, TipoTicket
-
-# Mientras alguien paga, su código queda apartado este tiempo
-MINUTOS_RESERVA_CODIGO = 20
 
 
 class CompraError(ValueError):
     """La compra no se puede hacer. El mensaje se le muestra al comprador."""
 
 
-def armar_carrito(evento, items):
+class SinCupo(Exception):
+    """El pago llegó cuando la reserva había vencido y ya no quedan entradas."""
+
+
+def armar_carrito(evento, items, *, desde_panel=False, cortesia=False):
     """
     Convierte lo que envía el navegador en un carrito confiable.
 
-    De afuera solo se aceptan el tipo y la cantidad: el precio sale de la base.
+    De afuera solo se aceptan el tipo y la cantidad: el precio y el cupo salen de la base.
     items: [{"tipo_ticket_id": 1, "cantidad": 2}, ...]
+    El panel puede vender fuera de fecha y sin máximo por compra, pero nunca sobre el cupo.
     """
     cantidades = {}
     if not isinstance(items, list):
@@ -43,20 +45,36 @@ def armar_carrito(evento, items):
         raise CompraError("No hay tickets en el carrito.")
 
     # Se compara en Python para no pasarle a la base números enormes
-    tipos = {t.id: t for t in TipoTicket.objects.filter(evento=evento, activo=True)}
+    tipos = {t.id: t for t in TipoTicket.objects.filter(evento=evento, activo=True).prefetch_related("etapas")}
+    cupos = Cupos(evento)
 
-    carrito = []
+    carrito, pedidos = [], []
     for tipo_id, cantidad in cantidades.items():
         tipo = tipos.get(tipo_id)
         if not tipo:
             raise CompraError("Uno de los tickets ya no está disponible.")
-        if cantidad > tipo.max_por_orden:
-            raise CompraError(f"Puedes comprar hasta {tipo.max_por_orden} de «{tipo.nombre}».")
-        carrito.append({
-            "tipo": tipo,
-            "cantidad": cantidad,
-            "precio_unitario": Decimal(tipo.precio_venta),
-        })
+        if not desde_panel:
+            estado = cupos.estado(tipo)
+            if estado == "proximamente":
+                raise CompraError(f"La venta de «{tipo.nombre}» todavía no comienza.")
+            if estado == "cerrada":
+                raise CompraError(f"La venta de «{tipo.nombre}» ya terminó.")
+            if cantidad > tipo.max_por_orden:
+                raise CompraError(f"Puedes comprar hasta {tipo.max_por_orden} de «{tipo.nombre}».")
+            if cantidad < tipo.min_por_orden:
+                raise CompraError(f"El mínimo de «{tipo.nombre}» es {tipo.min_por_orden}.")
+        libres = cupos.libres(tipo)
+        if libres is not None and cantidad > libres:
+            raise CompraError(
+                f"Quedan {libres} de «{tipo.nombre}»." if libres else f"«{tipo.nombre}» está agotado."
+            )
+        pedidos.append((tipo, cantidad))
+        tramos = [(None, 0, cantidad)] if cortesia else cupos.tramos(tipo, cantidad)
+        for etapa, precio, n in tramos:
+            carrito.append({"tipo": tipo, "etapa": etapa, "cantidad": n, "precio_unitario": precio})
+
+    if not cupos.alcanza(pedidos):
+        raise CompraError(f"Quedan {cupos.libres_evento()} entradas para este evento.")
     return carrito
 
 
@@ -65,10 +83,7 @@ def calcular_subtotal(carrito) -> int:
 
 
 def _usos_apartados(**filtro) -> int:
-    desde = timezone.now() - timedelta(minutes=MINUTOS_RESERVA_CODIGO)
-    return Orden.objects.filter(
-        estado="pendiente", created_at__gte=desde, **filtro
-    ).aggregate(n=Sum("usos_codigo"))["n"] or 0
+    return Orden.objects.filter(reserva_viva(), **filtro).aggregate(n=Sum("usos_codigo"))["n"] or 0
 
 
 def aplicar_codigo(evento, carrito, codigo, bloquear=False):
@@ -136,18 +151,23 @@ def aplicar_shared_code_en_carrito(carrito, usos_disponibles):
     return descuento, usos
 
 
+def bloquear_evento(evento):
+    """Las ventas de un mismo evento pasan de a una: así dos personas no toman la última entrada."""
+    return Evento.objects.select_for_update().get(pk=evento.pk)
+
+
 @transaction.atomic
-def crear_orden_pendiente(*, evento, comprador_email, items, promo_code=None):
-    """Crea la orden con sus montos. Todavía no emite tickets."""
-    carrito = armar_carrito(evento, items)
-
-    _revisar_maximo_por_persona(evento, comprador_email, carrito)
-
-    # Si la misma persona vuelve a intentarlo, su intento anterior deja de apartar el código.
-    # Si aun así lo paga, el pago se respeta.
-    Orden.objects.filter(
-        evento=evento, comprador_email__iexact=comprador_email, estado="pendiente"
-    ).update(estado="vencida")
+def crear_orden_pendiente(
+    *, evento, items, comprador_email="", comprador_nombre="", promo_code=None,
+    desde_panel=False, cortesia=False, creada_por=None,
+):
+    """Aparta las entradas y guarda sus montos. Todavía no emite tickets."""
+    evento = bloquear_evento(evento)
+    carrito = armar_carrito(evento, items, desde_panel=desde_panel, cortesia=cortesia)
+    if comprador_email and not desde_panel:
+        revisar_maximo_por_persona(evento, comprador_email, carrito)
+    if cortesia:
+        _revisar_cortesias(evento, carrito)
 
     codigo = aplicar_codigo(evento, carrito, promo_code, bloquear=True)
     subtotal = calcular_subtotal(carrito)
@@ -156,20 +176,15 @@ def crear_orden_pendiente(*, evento, comprador_email, items, promo_code=None):
         cuenta=evento.cuenta,
         evento=evento,
         comprador_email=comprador_email,
+        comprador_nombre=comprador_nombre,
         subtotal=subtotal,
         total=subtotal - codigo.get("descuento", 0),
+        reserva_hasta=timezone.now() + timedelta(minutes=MINUTOS_RESERVA),
+        comision_porcentaje=0 if desde_panel else evento.cuenta.comision_porcentaje,
+        creada_por=creada_por,
         **codigo,
     )
-    orden.buy_order = f"TF{orden.id}-{uuid.uuid4().hex[:8]}"
-    orden.save(update_fields=["buy_order"])
-
-    OrdenItem.objects.bulk_create([
-        OrdenItem(
-            orden=orden, tipo=c["tipo"], cantidad=c["cantidad"],
-            precio_unitario=int(c["precio_unitario"]),
-        )
-        for c in carrito
-    ])
+    OrdenItem.objects.bulk_create([OrdenItem(orden=orden, **c) for c in carrito])
     return orden
 
 
@@ -189,13 +204,24 @@ def datos_de_pago(tx) -> dict:
     }
 
 
-def _revisar_maximo_por_persona(evento, email, carrito):
+def revisar_maximo_por_persona(evento, email, carrito):
     nuevas = sum(c["cantidad"] for c in carrito if not c["tipo"].is_parking)
     compradas = Ticket.objects.filter(
         evento=evento, orden__comprador_email__iexact=email, orden__estado="pagada", tipo__is_parking=False,
-    ).exclude(estado="anulado").exclude(orden__medio_pago="manual").count()
+    ).exclude(estado="anulado").exclude(orden__medio_pago__in=["manual", "cortesia"]).count()
     if compradas + nuevas > evento.max_por_persona:
         raise CompraError(f"El máximo para este evento es de {evento.max_por_persona} entradas por persona.")
+
+
+def _revisar_cortesias(evento, carrito):
+    if evento.cupo_cortesias is None:
+        return
+    regaladas = Ticket.objects.filter(
+        evento=evento, orden__medio_pago="cortesia", orden__estado="pagada"
+    ).exclude(estado="anulado").count()
+    quedan = max(0, evento.cupo_cortesias - regaladas)
+    if sum(c["cantidad"] for c in carrito) > quedan:
+        raise CompraError(f"Quedan {quedan} cortesías para este evento.")
 
 
 def _count_non_parking_tickets(orden):
@@ -209,6 +235,17 @@ def finalizar_pago_y_generar_codigo(orden, *, medio_pago, datos_pago=None):
 
     Se puede llamar varias veces: solo la primera emite. Devuelve True si fue esta.
     """
+    evento = bloquear_evento(orden.evento)
+    orden.refresh_from_db()
+    if orden.estado in ("pagada", "devuelta"):
+        return False
+
+    # Pagó tarde: se entrega igual si todavía quedan
+    apartada = Orden.objects.filter(reserva_viva(), pk=orden.pk).exists()
+    items = list(orden.items.select_related("tipo", "etapa"))
+    if not apartada and not Cupos(evento, sin_orden=orden).alcanza([(i.tipo, i.cantidad) for i in items]):
+        raise SinCupo
+
     # El UPDATE condicionado decide quién gana si llegan dos confirmaciones a la vez
     gano = (
         Orden.objects.filter(pk=orden.pk)
@@ -221,12 +258,16 @@ def finalizar_pago_y_generar_codigo(orden, *, medio_pago, datos_pago=None):
     if not gano:
         return False
 
-    for item in orden.items.select_related("tipo"):
+    primero = True
+    for item in items:
         for _ in range(item.cantidad):
             Ticket.objects.create(
-                orden=orden, evento=orden.evento, tipo=item.tipo, precio=item.precio_unitario,
+                orden=orden, evento=evento, tipo=item.tipo, etapa=item.etapa, precio=item.precio_unitario,
                 asistente_email=orden.comprador_email,
+                # La primera entrada queda a nombre de quien compra; las demás se completan después
+                asistente_nombre=orden.comprador_nombre if primero and not item.tipo.is_parking else "",
             )
+            primero = primero and item.tipo.is_parking
 
     if orden.discount_code_id:
         DiscountCode.objects.filter(pk=orden.discount_code_id).update(

@@ -1,7 +1,6 @@
 import csv
 import datetime
 import io
-import json
 from datetime import timedelta
 from unittest import mock
 
@@ -12,6 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.pruebas import BaseTestCase
+from events.models import Evento
 from orders.models import Orden, SharedPurchaseCode, Ticket, ValidationLog
 from orders.services.acceso import registrar_ingreso
 from orders.services.checkout import crear_orden_pendiente, finalizar_pago_y_generar_codigo
@@ -30,10 +30,24 @@ class ComprasTestCase(BaseTestCase):
     def items(self, *pares):
         return [{"tipo_ticket_id": t.id, "cantidad": n} for t, n in pares]
 
-    def pagar(self, *pares, codigo="", email="comprador@x.cl", **extra):
-        return self.client.post(
-            reverse("orders:public-checkout-pay", args=["feria"]),
-            {"email": email, "items": json.dumps(self.items(*pares)), "promo_code": codigo, **extra},
+    def reservar(self, *pares, codigo="", cliente=None, **extra):
+        """Aparta las entradas. Devuelve la orden, o None si no se pudo."""
+        antes = set(Orden.objects.values_list("pk", flat=True))
+        self.respuesta = (cliente or self.client).post(
+            reverse("orders:public-checkout-reservar", args=["feria"]),
+            {**{f"cantidad_{t.id}": n for t, n in pares}, "promo_code": codigo, **extra},
+        )
+        return Orden.objects.exclude(pk__in=antes).first()
+
+    def pagar(self, *pares, codigo="", email="comprador@x.cl", cliente=None, **extra):
+        orden = self.reservar(*pares, codigo=codigo, cliente=cliente)
+        if not orden:
+            return self.respuesta
+        return self.enviar_datos(orden, email=email, cliente=cliente, **extra)
+
+    def enviar_datos(self, orden, email="comprador@x.cl", cliente=None, **extra):
+        return (cliente or self.client).post(
+            reverse("orders:public-checkout-pay", args=[orden.codigo]), {"email": email, "nombre": "Ana Rojas", **extra}
         )
 
     def volver(self, metodo="get", cliente=None, **datos):
@@ -86,34 +100,31 @@ class CobroTests(ComprasTestCase):
         DiscountCode.objects.create(
             cuenta=self.cuenta, evento=self.evento, nombre="d", codigo="UNO", monto_descuento=5000
         )
-        self.pagar((self.general, 1), codigo="UNO", email="a@x.cl")
-        self.pagar((self.general, 1), codigo="UNO", email="b@x.cl")
-        self.assertEqual(Orden.objects.count(), 1)
-        # La misma persona sí puede reintentar
-        self.pagar((self.general, 1), codigo="UNO", email="a@x.cl")
+        self.assertTrue(self.reservar((self.general, 1), codigo="UNO"))
+        self.assertIsNone(self.reservar((self.general, 1), codigo="UNO", cliente=Client()))
+        # La misma persona sí puede reintentar: su reserva nueva suelta la anterior
+        self.assertTrue(self.reservar((self.general, 1), codigo="UNO"))
         self.assertEqual(Orden.objects.filter(estado="pendiente").count(), 1)
         # Si nadie paga, el código se libera
-        Orden.objects.update(created_at=timezone.now() - timedelta(hours=1))
-        self.pagar((self.general, 1), codigo="UNO", email="b@x.cl")
-        self.assertTrue(Orden.objects.filter(comprador_email="b@x.cl").exists())
+        Orden.objects.update(reserva_hasta=timezone.now() - timedelta(hours=1))
+        self.assertTrue(self.reservar((self.general, 1), codigo="UNO", cliente=Client()))
 
     def test_rechaza_selecciones_invalidas(self):
         ajeno = TipoTicket.objects.create(
-            evento=self.evento.__class__.objects.create(cuenta=self.otra_cuenta, nombre="Otro", estado="activo"),
+            evento=Evento.objects.create(cuenta=self.otra_cuenta, nombre="Otro", estado="activo"),
             nombre="Ajeno", precio=1,
         )
         apagado = TipoTicket.objects.create(evento=self.evento, nombre="Apagado", precio=1, activo=False)
         auto = TipoTicket.objects.create(evento=self.evento, nombre="Auto", precio=1, is_parking=True)
-        for par in [(ajeno, 1), (apagado, 1), (auto, 2), (self.general, 11), (self.general, -1), (self.general, 0)]:
+        for par in [
+            (ajeno, 1), (apagado, 1), (auto, 2), (self.general, 11), (self.general, -1), (self.general, 0),
+            (self.general, "x"), (self.general, ""), (self.general, "9" * 30),
+        ]:
             with self.subTest(par=par):
-                self.pagar(par)
-                self.assertEqual(Orden.objects.count(), 0)
-        for malo in ["", "x", "{}", "[1]", '[{"tipo_ticket_id": 1e999, "cantidad": 1}]', "null"]:
-            with self.subTest(malo=malo):
-                r = self.client.post(
-                    reverse("orders:public-checkout-pay", args=["feria"]), {"email": "a@x.cl", "items": malo}
-                )
-                self.assertEqual((r.status_code, Orden.objects.count()), (302, 0))
+                self.assertIsNone(self.reservar(par))
+                self.assertEqual(self.respuesta.status_code, 302)
+        r = self.client.post(reverse("orders:public-checkout-reservar", args=["feria"]), {"cantidad_x": 1})
+        self.assertEqual((r.status_code, Orden.objects.count()), (302, 0))
 
     def test_si_webpay_no_responde_no_quedan_tickets(self):
         self.webpay.create.side_effect = OSError
@@ -123,15 +134,28 @@ class CobroTests(ComprasTestCase):
         self.assertEqual((Orden.objects.get().estado, Ticket.objects.count()), ("rechazada", 0))
 
     def test_no_se_vende_lo_que_no_esta_a_la_venta(self):
+        reservada = self.reservar((self.general, 1))
         for estado, cuenta in [("borrador", "activa"), ("cancelado", "activa"), ("activo", "suspendida")]:
             with self.subTest(estado=estado, cuenta=cuenta):
                 self.evento.estado, self.cuenta.estado = estado, cuenta
                 self.evento.save(); self.cuenta.save()
-                self.assertEqual(self.pagar((self.general, 1)).status_code, 404)
-                for vista in ["public-event", "public-checkout-step1", "public-checkout-step3"]:
+                self.assertIsNone(self.reservar((self.general, 1)))
+                self.assertEqual(self.respuesta.status_code, 404)
+                self.assertEqual(self.enviar_datos(reservada).status_code, 404)
+                for vista in ["public-event", "public-checkout-step1"]:
                     self.assertEqual(self.client.get(reverse(f"orders:{vista}", args=["feria"])).status_code, 404)
                 for portada in ["orders:public-home", "public:home"]:
                     self.assertNotContains(self.client.get(reverse(portada)), "Feria")
+
+    def test_pide_los_datos_justos(self):
+        auto = TipoTicket.objects.create(evento=self.evento, nombre="Auto", precio=1000, is_parking=True)
+        orden = self.reservar((self.general, 1), (auto, 1))
+        for malo in [{"email": "x"}, {"nombre": ""}, {"patente": ""}, {"patente": "1"}]:
+            self.enviar_datos(orden, **{"patente": "AB-CD 12", **malo})
+            self.webpay.create.assert_not_called()
+        self.enviar_datos(orden, patente="ab-cd 12")
+        orden.refresh_from_db()
+        self.assertEqual((orden.comprador_nombre, orden.patente), ("Ana Rojas", "ABCD12"))
 
 
 class EntradasGratisTests(ComprasTestCase):
@@ -230,7 +254,7 @@ class RetornoWebpayTests(ComprasTestCase):
 
     def test_monto_u_orden_distintos_no_emiten(self):
         for cambio in [{"amount": 1}, {"buy_order": "OTRA"}]:
-            with self.subTest(cambio=cambio), self.assertLogs("orders.views_public", "ERROR"):
+            with self.subTest(cambio=cambio), self.assertLogs("orders.services.pagos", "ERROR"):
                 self.aprobar(self.orden, **cambio)
                 r = self.volver(token_ws=self.orden.webpay_token)
                 self.assertContains(r, f"#{self.orden.id}")
@@ -290,7 +314,8 @@ class PrivacidadDeOrdenesTests(ComprasTestCase):
         self.client.force_login(self.sin_rol)
         self.sin_rol.first_name = "</script><script>alert(1)</script>"
         self.sin_rol.save()
-        r = self.client.get(reverse("orders:public-checkout-step3", args=["feria"]))
+        orden = self.reservar((self.general, 1))
+        r = self.client.get(reverse("orders:public-checkout-step3", args=[orden.codigo]))
         self.assertNotContains(r, "<script>alert(1)")
 
 
@@ -469,7 +494,7 @@ class AnaliticaTests(ComprasTestCase):
         self.general.save()
         crudo = b"".join(self.client.get(self.url("event-export-csv")).streaming_content).decode("utf-8-sig")
         filas = list(csv.reader(io.StringIO(crudo)))
-        self.assertEqual({len(f) for f in filas}, {8})
+        self.assertEqual({len(f) for f in filas}, {11})
         self.assertEqual(filas[1][1], '\'=1+1,"x"\nñ')
 
 
@@ -480,7 +505,7 @@ class RevisarOrdenesTests(ComprasTestCase):
         self.estado = parche.start().return_value.status
         self.addCleanup(parche.stop)
         self.pagar((self.general, 1))
-        Orden.objects.update(created_at=timezone.now() - timedelta(minutes=30))
+        Orden.objects.update(reserva_hasta=timezone.now() - timedelta(minutes=30))
         self.orden = Orden.objects.get()
 
     def revisar(self):
@@ -506,7 +531,7 @@ class RevisarOrdenesTests(ComprasTestCase):
             self.assertEqual(self.revisar(), ("pendiente", 0))
 
     def test_no_toca_las_recientes(self):
-        Orden.objects.update(created_at=timezone.now())
+        Orden.objects.update(reserva_hasta=timezone.now())
         self.assertEqual(self.revisar(), ("pendiente", 0))
 
 
@@ -516,10 +541,10 @@ class MaximoPorPersonaTests(ComprasTestCase):
         self.evento.save()
         self.orden_pagada((self.general, 3))
         self.pagar((self.general, 2), email="COMPRADOR@x.cl")
-        self.assertEqual(Orden.objects.count(), 1)
+        self.webpay.create.assert_not_called()
         self.pagar((self.general, 1))
         self.pagar((self.general, 4), email="otra@x.cl")
-        self.assertEqual(Orden.objects.count(), 3)
+        self.assertEqual(self.webpay.create.call_count, 2)
 
 
 class ConservacionTests(ComprasTestCase):

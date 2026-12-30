@@ -32,6 +32,15 @@ class Evento(models.Model):
     descripcion = models.TextField(blank=True)  
     creado_en = models.DateTimeField(auto_now_add=True)
     actualizado_en = models.DateTimeField(auto_now=True)
+    cupo = models.PositiveIntegerField(
+        "Cupo total", null=True, blank=True, validators=[MinValueValidator(1)],
+        help_text="Entradas que se pueden vender entre todos los tipos. No cuenta estacionamientos. Vacío: sin límite.",
+    )
+    cupo_cortesias = models.PositiveIntegerField(
+        "Cupo de cortesías", null=True, blank=True,
+        help_text="Cuántas entradas se pueden regalar desde el panel. Vacío: sin límite.",
+    )
+    permite_traspaso = models.BooleanField("Permitir traspasar entradas", default=True)
     max_por_persona = models.PositiveSmallIntegerField(
         "Máximo de entradas por persona", default=10, validators=[MinValueValidator(1)],
         help_text="Suma todas las compras hechas con un mismo correo. No cuenta estacionamientos.",

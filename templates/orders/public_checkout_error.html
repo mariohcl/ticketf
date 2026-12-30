@@ -1,11 +1,15 @@
 {% extends "base.html" %}
-{% block title %}Error en el pago{% endblock %}
+{% block title %}Ticket-F{% endblock %}
 {% block content %}
 <div class="container container-int">
-  <h1>{% if reason == "cancelled" %}Anulaste el pago{% else %}{% if reason == "link-expired" %}Este enlace venció{% else %}No se completó el pago{% endif %}{% endif %}</h1>
+  <h1>{% if reason == "cancelled" %}Anulaste el pago{% else %}{% if reason == "sold-out" %}Se agotaron las entradas{% elif reason == "ticket-cancelled" %}Esta entrada ya no sirve{% elif reason == "link-expired" %}Este enlace venció{% else %}No se completó el pago{% endif %}{% endif %}</h1>
 
   {% if reason == "cancelled" %}
     <p>No se hizo ningún cobro. Puedes intentarlo de nuevo cuando quieras.</p>
+  {% elif reason == "sold-out" %}
+    <p>Tu pago llegó cuando la reserva ya había vencido y otra persona tomó las últimas entradas. Pedimos a Webpay devolverte el total de ${{ orden.total }}. Si no lo ves en tu tarjeta en unos días, escríbenos con la orden <strong>#{{ orden.id }}</strong>.</p>
+  {% elif reason == "ticket-cancelled" %}
+    <p>Se anuló, se devolvió, se traspasó o el evento ya pasó. Si te la traspasaron, usa el enlace que llegó a tu correo.</p>
   {% elif reason == "link-expired" %}
     <p>Los tickets se pueden ver hasta un mes después del evento.</p>
   {% elif reason == "timeout" %}
@@ -23,7 +27,10 @@
   {% endif %}
 
   <div class="mt-3">
-    {% if event and reason != "link-expired" %}
+    {% if reserva_viva and reason != "unconfirmed" %}
+    <p>Tus entradas siguen apartadas.</p>
+    <a href="{% url 'orders:public-checkout-step3' orden.codigo %}" class="btn btn-primary a-site">Reintentar el pago</a>
+    {% elif event and reason != "link-expired" and reason != "ticket-cancelled" %}
     <a href="{% url 'orders:public-checkout-step1' event.slug %}" class="btn btn-primary a-site">
         {% if reason == "unconfirmed" %}Volver al evento{% else %}Reintentar la compra{% endif %}
     </a>

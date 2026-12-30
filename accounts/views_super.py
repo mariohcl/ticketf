@@ -12,7 +12,7 @@ is_super = user_passes_test(lambda u: u.is_authenticated and u.is_superuser)
 class CuentaForm(forms.ModelForm):
     class Meta:
         model = Cuenta
-        fields = ["nombre", "rut", "razon_social", "plan", "estado"]
+        fields = ["nombre", "rut", "razon_social", "plan", "estado", "comision_porcentaje"]
 
 @login_required
 @is_super

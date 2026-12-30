@@ -288,7 +288,7 @@ Se programan con `cron` en el servidor, desde la carpeta del proyecto:
 30 4 * * *   .venv/bin/python manage.py respaldar
 ```
 
-* `revisar_ordenes`: entrega las compras pagadas que quedaron pendientes y vence las demás.
+* `revisar_ordenes`: entrega las compras pagadas que quedaron pendientes, vence las demás y reintenta los correos que fallaron.
 * `limpiar_datos`: borra los datos personales que ya no hacen falta. Con `--simular` solo los cuenta.
 * `respaldar`: guarda la base y las imágenes en `respaldos/`. Hay que copiar esa carpeta a otro lugar.
 

@@ -17,8 +17,9 @@ def evento_terminado(antes_de=None):
 def anonimizar_ordenes(ordenes) -> int:
     """Quita el correo del comprador y conserva los montos, que hacen falta para las cuentas."""
     ids = list(ordenes.exclude(comprador_email__endswith="@anonimo.invalid").values_list("id", flat=True))
-    Ticket.objects.filter(orden_id__in=ids).update(asistente_email="")
+    Ticket.objects.filter(orden_id__in=ids).update(asistente_email="", asistente_nombre="")
     return Orden.objects.filter(id__in=ids).update(
+        comprador_nombre="", patente="",
         comprador_email=Concat(
             Value("orden-"), Cast(F("id"), CharField()), Value("@anonimo.invalid"), output_field=CharField()
         )

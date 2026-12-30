@@ -6,6 +6,8 @@ from . import views_analytics
 from . import views_export
 from . import views_reports
 from . import views_operational
+from . import views_puerta
+from . import views_devoluciones
 from . import views_public
 from . import views_public_api
 
@@ -20,8 +22,17 @@ urlpatterns = [
     path("crear/", views.order_create, name="create"),
     path("<int:pk>/", views.order_detail, name="detail"),
     path("ticket/<uuid:code>/qr.png", views.ticket_qr, name="ticket_qr"),
-    path("validate/<str:code>/", views.validate_ticket, name="validate"),
-    path("validar/", views.validator_page, name="validator"),
+    path("validate/<str:code>/", views_puerta.validate_ticket, name="validate"),
+    path("validar/", views_puerta.validator_page, name="validator"),
+    path("validar/manual/<int:ticket_id>/", views_puerta.validate_manual, name="validate-manual"),
+    path("validar/contador/", views_puerta.contador, name="contador"),
+    path("validar/buscar/", views_puerta.buscar_asistente, name="buscar-asistente"),
+    path("puertas/", views_puerta.puertas, name="puertas"),
+    path("puertas/<int:pk>/", views_puerta.puerta_editar, name="puerta-editar"),
+    path("<int:pk>/devolver/", views_devoluciones.order_devolver, name="devolver"),
+    path("devoluciones/<int:pk>/resolver/", views_devoluciones.devolucion_resolver, name="devolucion-resolver"),
+    path("events/<int:event_id>/avisos/", views_devoluciones.evento_avisos, name="evento-avisos"),
+    path("events/<int:event_id>/asistentes/", views_operational.asistentes, name="asistentes"),
     path("tickets/<uuid:code>/pdf/", views_pdf.ticket_pdf_by_code, name="ticket-pdf"),
     path("tickets/<uuid:code>/email/", views_email.ticket_email_by_code, name="ticket-email"),
     path("orders/<int:order_id>/email-all/", views_email.order_email_all, name="order-email-all"),
@@ -38,10 +49,16 @@ urlpatterns = [
     path("api/checkout/", views_public_api.checkout_crear_orden, name="public-checkout-create"),
     path("public/checkout/success/<uuid:codigo>/", views_public.public_checkout_success, name="public-checkout-success"),
     path("public/checkout/<uuid:codigo>/pdf/", views_pdf.order_tickets_pdf, name="public-order-pdf"),
-    path("public/event/<slug:slug>/comprar/datos/", views_public.checkout_step3_form, name="public-checkout-step3"),
+    path("public/event/<slug:slug>/reservar/", views_public.checkout_reservar, name="public-checkout-reservar"),
+    path("public/checkout/<uuid:codigo>/datos/", views_public.checkout_step3_form, name="public-checkout-step3"),
+    path("public/checkout/<uuid:codigo>/cancelar/", views_public.checkout_cancelar, name="public-checkout-cancelar"),
+    path("public/checkout/<uuid:codigo>/pagar/", views_public.public_checkout_pay, name="public-checkout-pay"),
+    path("public/entrada/<uuid:code>/", views_public.public_ticket, name="public-ticket"),
+    path("public/entrada/<uuid:code>/nombre/", views_public.ticket_nombre, name="ticket-nombre"),
+    path("public/entrada/<uuid:code>/traspasar/", views_public.ticket_traspasar, name="ticket-traspasar"),
+    path("public/recuperar/", views_public.recuperar_entradas, name="public-recuperar"),
     path("public/", views_public.home_public, name="public-home"),
     path('api/promo/validar/', views_public_api.validar_promocode, name='api-promo-validar'),  # <- deja esta
-    path('public/checkout/pay/<slug:slug>/', views_public.public_checkout_pay, name='public-checkout-pay'),
     # si vas a usar el shared code:
     # path('api/shared-code/validate', views_public_api.shared_code_validate, name='shared_code_validate'),
     path('api/shared-code/validate/', views_public_api.shared_code_validate, name='shared_code_validate'),

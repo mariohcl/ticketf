@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Tu entrada{% endblock %}
+{% block content %}
+<div class="container container-int">
+<div class="text-center" style="max-width:420px;margin:auto;">
+  <h1>{{ ticket.evento.nombre }}</h1>
+  <p class="mb-1"><strong>{{ ticket.tipo.nombre }}</strong></p>
+  <p class="mb-1">{{ ticket.asistente_nombre|default:"Sin nombre todavía" }}</p>
+  {% if ticket.evento.fecha_inicio %}<p class="mb-1">{{ ticket.evento.fecha_inicio|date:"d-m-Y" }}{% if ticket.evento.fecha_termino and ticket.evento.fecha_termino != ticket.evento.fecha_inicio %} al {{ ticket.evento.fecha_termino|date:"d-m-Y" }}{% endif %}</p>{% endif %}
+  <p>{{ ticket.evento.ubicacion }}</p>
+  {% if ticket.estado == "quemado" %}<div class="alert alert-secondary">Ya entró el {{ ticket.used_at|date:"d-m-Y H:i" }}.</div>{% endif %}
+  <img src="{{ qr }}" alt="Código QR de la entrada" style="width:100%;max-width:320px;background:#fff;">
+  <p class="small">Sube el brillo de la pantalla y muéstralo en la puerta. No lo compartas.</p>
+
+  {% if se_puede_cambiar %}
+  <form method="post" action="{% url 'orders:ticket-nombre' ticket.code %}" class="input-group mt-4">
+    {% csrf_token %}
+    <input name="nombre" class="form-control" maxlength="150" value="{{ ticket.asistente_nombre }}" placeholder="Nombre de quien asiste" aria-label="Nombre de quien asiste">
+    <button class="btn btn-outline-primary">Guardar nombre</button>
+  </form>
+  {% if ticket.evento.permite_traspaso %}
+  <a class="btn btn-outline-secondary w-100 mt-3" href="{% url 'orders:ticket-traspasar' ticket.code %}">Traspasar a otra persona</a>
+  {% endif %}
+  {% endif %}
+</div>
+</div>
+{% endblock %}

@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from accounts.models import Cuenta, User, UsuarioRol
 from events.models import Evento
+from orders.models import AccessPoint, AccessRole
 from tickets.models import DiscountCode, TipoTicket
 
 CLAVE = "Demo-ticketf-2027"
@@ -36,6 +37,7 @@ class Command(BaseCommand):
             defaults={
                 "nombre": "Feria Demo",
                 "estado": "activo",
+                "cupo": 200,
                 "fecha_inicio": inicio,
                 "fecha_termino": inicio + timedelta(days=2),
                 "ubicacion": "Santiago",
@@ -43,13 +45,20 @@ class Command(BaseCommand):
             },
         )
         for nombre, datos in {
-            "General": {"precio": 15000},
+            "General": {"precio": 15000, "cupo": 100},
             "VIP": {"precio": 50000, "is_vip": True},
             "Estacionamiento": {"precio": 5000, "is_parking": True},
             "Pase todos los días": {"precio": 35000, "access_policy": "todos_los_dias", "reentry_rule": "ilimitado"},
             "Estudiante": {"precio": 0, "is_free": True},
         }.items():
             TipoTicket.objects.get_or_create(evento=evento, nombre=nombre, defaults=datos)
+
+        general = evento.tipos.get(nombre="General")
+        if not general.etapas.exists():
+            general.etapas.create(nombre="Preventa", precio=12000, cupo=20)
+        puerta, nueva = AccessPoint.objects.get_or_create(cuenta=cuenta, nombre="Acceso principal")
+        if nueva:
+            AccessRole.objects.create(access_point=puerta, usuario=User.objects.get(email="staff@demo.cl"))
 
         DiscountCode.objects.get_or_create(
             codigo="DEMO10",

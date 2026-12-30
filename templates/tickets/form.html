@@ -7,6 +7,23 @@
     <h1>{{ title }} — {{ evento.nombre }}</h1>
     {% csrf_token %}
     {{ form.as_p }}
+
+    <h2 class="sub-title">Etapas de precio (opcional)</h2>
+    <p class="small">Para una preventa o última hora. Rige la primera que siga abierta, por fecha o por cupo. Después vale el precio de arriba.</p>
+    {{ etapas.management_form }}
+    {{ etapas.non_form_errors }}
+    {% for f in etapas %}
+    <fieldset class="etapa">
+      {{ f.id }}
+      <label>Nombre {{ f.nombre }}</label>
+      <label>Precio {{ f.precio }}</label>
+      <label>Hasta (fecha) {{ f.hasta }}</label>
+      <label>Hasta (cupo) {{ f.cupo }}</label>
+      <label>Orden {{ f.posicion }}</label>
+      {% if f.instance.pk %}<label>{{ f.DELETE }} Quitar</label>{% endif %}
+      {{ f.nombre.errors }}{{ f.precio.errors }}{{ f.hasta.errors }}{{ f.cupo.errors }}{{ f.posicion.errors }}
+    </fieldset>
+    {% endfor %}
     <button class="btn btn-success">Guardar</button>
 </form>
 </div>

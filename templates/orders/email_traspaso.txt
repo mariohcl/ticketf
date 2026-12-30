@@ -1,0 +1,12 @@
+{% autoescape off %}Hola {{ ticket.asistente_nombre }},
+
+{{ de }} te traspasó una entrada para {{ ticket.evento.nombre }} ({{ ticket.tipo.nombre }}).
+
+Va en el PDF adjunto. También puedes verla en el celular:
+{{ enlace }}
+
+El código anterior dejó de servir. No compartas este correo: quien tenga el enlace puede usar tu entrada.
+
+Saludos,
+El equipo de Ticket-F
+{% endautoescape %}

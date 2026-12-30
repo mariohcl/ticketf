@@ -8,7 +8,8 @@ from xhtml2pdf import pisa
 
 from accounts.utils import get_current_cuenta, require_role
 from events.models import Evento
-from .models import Orden, Ticket
+from .models import Ticket
+from .services.ventas import liquidacion
 from .views_analytics import resumen_tickets
 
 from django.db.models import Sum
@@ -54,20 +55,14 @@ def event_financial_report(request, event_id):
     tickets = (
         Ticket.objects
         .select_related("tipo")
-        .filter(evento=evento)
+        .filter(evento=evento, orden__estado="pagada")
         .exclude(estado="anulado")
     )
 
-    # Totales de monto
-    total_bruto = tickets.aggregate(
-        total=Sum("precio")
-    )["total"] or 0
-
-    total_parking = tickets.filter(tipo__is_parking=True).aggregate(
-        total=Sum("precio")
-    )["total"] or 0
-
-    total_no_parking = total_bruto - total_parking
+    # Lo vigente, por tipo de ticket
+    total_vigente = tickets.aggregate(total=Sum("precio"))["total"] or 0
+    total_parking = tickets.filter(tipo__is_parking=True).aggregate(total=Sum("precio"))["total"] or 0
+    total_no_parking = total_vigente - total_parking
 
     # Cantidades de tickets
     total_tickets = tickets.count()
@@ -75,8 +70,8 @@ def event_financial_report(request, event_id):
     no_parking_tickets = total_tickets - parking_tickets
 
     # Porcentajes (por monto y por cantidad)
-    if total_bruto > 0:
-        parking_pct_amount = round(total_parking * 100 / total_bruto, 1)
+    if total_vigente > 0:
+        parking_pct_amount = round(total_parking * 100 / total_vigente, 1)
     else:
         parking_pct_amount = 0.0
 
@@ -95,19 +90,16 @@ def event_financial_report(request, event_id):
         .order_by("tipo__nombre", "precio")
     )
 
-    # Descuentos de las órdenes que siguen teniendo tickets vigentes
-    descuentos_totales = Orden.objects.filter(
-        id__in=tickets.values("orden_id")
-    ).aggregate(total=Sum("descuento"))["total"] or 0
-    total_neto = total_bruto - descuentos_totales
+    dinero = liquidacion(evento)
 
     contexto = {
         "evento": evento,
-        "total_bruto": total_bruto,
+        "total_bruto": dinero["bruto"],
         "total_parking": total_parking,
         "total_no_parking": total_no_parking,
-        "descuentos_totales": descuentos_totales,
-        "total_neto": total_neto,
+        "descuentos_totales": dinero["descuentos"],
+        "liquidacion": dinero,
+        "total_neto": dinero["neto"],
         "totales_por_tipo": totales_por_tipo,
 
         # nuevas métricas

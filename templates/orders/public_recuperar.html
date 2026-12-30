@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Recuperar entradas{% endblock %}
+{% block content %}
+<div class="container container-int">
+<h1>Recuperar entradas</h1>
+{% if listo %}
+<p>Si hay entradas vigentes con ese correo, te enviamos los enlaces. Revisa también el spam.</p>
+{% else %}
+<p>Escribe el correo con el que compraste. No necesitas una cuenta.</p>
+<form method="post" style="max-width:420px;">
+  {% csrf_token %}
+  <label class="form-label" for="email">Correo</label>
+  <input id="email" name="email" type="email" class="form-control mb-3" autocomplete="email" required>
+  <button class="btn btn-primary btn-site">Enviarme mis entradas</button>
+</form>
+{% endif %}
+</div>
+{% endblock %}

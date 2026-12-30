@@ -15,10 +15,10 @@
         <div class="card-body">
           <h6 class="card-title">Total bruto</h6>
           <h3>${{ total_bruto|floatformat:0 }}</h3>
-          <small class="text-muted">Suma de todos los tickets no anulados</small>
+          <small class="text-muted">Todo lo vendido, antes de descuentos y devoluciones</small>
           <div class="mt-1">
             <small class="text-muted">
-              {{ total_tickets }} tickets en total
+              {{ total_tickets }} tickets vigentes
             </small>
           </div>
         </div>
@@ -71,16 +71,23 @@
   </div>
 
 
-  <!-- Resumen neto -->
-  <div class="row mb-4">
-    <div class="col-md-4">
-      <div class="alert alert-success">
-        <strong>Total neto estimado:</strong>
-        <span class="float-end">${{ total_neto|floatformat:0 }}</span><br>
-        <small class="text-muted">Total bruto - descuentos</small>
-      </div>
-    </div>
-  </div>
+  <!-- Liquidación -->
+  <h3>Liquidación</h3>
+  <table class="table table-sm mt-3" style="max-width:520px;">
+    <tr><td>Bruto, a precio de venta</td><td class="text-end">${{ liquidacion.bruto }}</td></tr>
+    <tr><td>Descuentos</td><td class="text-end">−${{ liquidacion.descuentos }}</td></tr>
+    <tr><td>Devoluciones</td><td class="text-end">−${{ liquidacion.devoluciones }}</td></tr>
+    <tr><td>Comisión de Ticket-F</td><td class="text-end">−${{ liquidacion.comision }}</td></tr>
+    <tr><th>Neto</th><th class="text-end">${{ liquidacion.neto }}</th></tr>
+  </table>
+  {% if liquidacion.por_medio %}
+  <table class="table table-sm" style="max-width:520px;">
+    <tr><th>Cómo se pagó</th><th class="text-end">Órdenes</th><th class="text-end">Pagado, sin devoluciones</th></tr>
+    {% for medio, m in liquidacion.por_medio %}
+    <tr><td>{{ medio }}</td><td class="text-end">{{ m.ordenes }}</td><td class="text-end">${{ m.pagado }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
 
   <!-- Detalle por tipo de ticket -->
   <h3>Detalle por tipo de ticket</h3>

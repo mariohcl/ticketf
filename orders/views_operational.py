@@ -1,14 +1,13 @@
 from django.shortcuts import get_object_or_404, redirect
 from django.views.decorators.http import require_POST
 from django.contrib import messages
-from django.db import transaction
 from accounts.auditoria import auditar
 from accounts.utils import get_current_cuenta, require_role
 from .models import Ticket, TicketActionLog
-from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 from events.models import Evento
 from .models import Orden
+from .services.traspaso import reemplazar
 from .utils import fecha_o_nada
 from django.core.paginator import Paginator
 from django.db.models import Q
@@ -33,35 +32,34 @@ def ticket_cancel(request, ticket_id):
 
 @require_POST
 @require_role("superadmin", "admin")
-@transaction.atomic
 def ticket_reissue(request, ticket_id):
     cuenta = get_current_cuenta(request)
     old = get_object_or_404(Ticket, pk=ticket_id, evento__cuenta=cuenta)
 
-    # 1) Anula el ticket original (si no lo está)
-    if old.estado != "anulado":
-        old.estado = "anulado"
-        old.save(update_fields=["estado"])
-        TicketActionLog.objects.create(ticket=old, action="anular", performed_by=request.user, reason="Reemisión")
-
-    # 2) Crea el reemplazo (mismo orden, evento y tipo)
-    new_t = Ticket.objects.create(
-        orden=old.orden,
-        evento=old.evento,
-        tipo=old.tipo,
-        asistente_email=old.asistente_email,
-        precio=old.precio,
-    )
-    old.replaced_by = new_t
-    old.save(update_fields=["replaced_by"])
-
-    TicketActionLog.objects.create(
-        ticket=new_t, action="reemitir", performed_by=request.user, reason=f"Reemplaza al #{old.id}"
-    )
+    new_t = reemplazar(old, accion="reemitir", motivo="Reemisión", usuario=request.user)
+    if not new_t:
+        messages.error(request, "Solo se reemiten tickets vigentes que no se han usado.")
+        return redirect("orders:detail", pk=old.orden_id)
 
     auditar(request, "Reemitió un ticket", f"#{old.id} por #{new_t.id}, orden #{old.orden_id}")
     messages.success(request, f"Creado ticket de reemplazo #{new_t.id} para el #{old.id}.")
     return redirect("orders:detail", pk=old.orden_id)
+
+
+@require_role("superadmin", "admin")
+def asistentes(request, event_id):
+    """Quiénes van al evento, con búsqueda."""
+    evento = get_object_or_404(Evento, id=event_id, cuenta=get_current_cuenta(request))
+    q = (request.GET.get("q") or "").strip()
+    tickets = Ticket.objects.filter(evento=evento, orden__estado="pagada").exclude(estado="anulado")
+    if q:
+        tickets = tickets.filter(
+            Q(asistente_nombre__icontains=q) | Q(asistente_email__icontains=q)
+            | Q(orden__comprador_nombre__icontains=q) | Q(orden__comprador_email__icontains=q)
+            | Q(orden__patente__icontains=q)
+        )
+    pagina = Paginator(tickets.select_related("tipo", "orden").order_by("id"), 50).get_page(request.GET.get("page"))
+    return render(request, "orders/asistentes.html", {"evento": evento, "page_obj": pagina, "q": q})
 
 
 @require_role("superadmin", "admin")
@@ -72,6 +70,7 @@ def orders_by_event(request, event_id):
     qs = (
         Orden.objects
         .filter(cuenta=cuenta, evento=evento)
+        .exclude(comprador_email="")
         .select_related("evento")
         .order_by("-created_at")
     )

@@ -6,10 +6,10 @@ from django.utils import timezone
 
 from core.webpay import wb
 from orders.models import Orden
-from orders.services.checkout import (
-    MINUTOS_RESERVA_CODIGO, corresponde, datos_de_pago, esta_autorizado, finalizar_pago_y_generar_codigo,
-)
-from orders.services.correo import enviar_confirmacion
+from orders.services.avisos import enviar_pendientes
+from orders.services.correo import MAX_INTENTOS, enviar_confirmacion
+from orders.services.cupos import MINUTOS_GRACIA
+from orders.services.pagos import resolver_pago
 
 logger = logging.getLogger(__name__)
 
@@ -19,15 +19,16 @@ DIAS_CONSULTA = 7
 
 class Command(BaseCommand):
     help = (
-        "Revisa en Webpay las órdenes que quedaron pendientes: entrega las pagadas y vence las demás. "
+        "Revisa en Webpay las órdenes que quedaron pendientes: entrega las pagadas, vence las demás "
+        "y reintenta los correos que fallaron. "
         "Conviene programarlo cada 10 minutos."
     )
 
     def handle(self, *args, **options):
         ahora = timezone.now()
         pendientes = Orden.objects.select_related("evento").filter(
-            estado="pendiente", created_at__lt=ahora - timedelta(minutes=MINUTOS_RESERVA_CODIGO)
-        )
+            estado="pendiente"
+        ).exclude(reserva_hasta__gt=ahora - timedelta(minutes=MINUTOS_GRACIA))
         pagadas = vencidas = sin_respuesta = 0
 
         for orden in pendientes:
@@ -42,15 +43,27 @@ class Command(BaseCommand):
                         sin_respuesta += 1
                         continue
 
-            if esta_autorizado(tx):
-                if not corresponde(tx, orden):
-                    logger.error("El pago de la orden %s no coincide con lo cobrado", orden.id)
-                    sin_respuesta += 1
-                    continue
-                if finalizar_pago_y_generar_codigo(orden, medio_pago="webpay", datos_pago=datos_de_pago(tx)):
-                    enviar_confirmacion(orden)
-                    pagadas += 1
+            if tx.get("status") == "AUTHORIZED":
+                resultado = resolver_pago(orden, tx)
+                pagadas += resultado == "pagada"
+                sin_respuesta += resultado == "no_coincide"
             else:
                 vencidas += Orden.objects.filter(pk=orden.pk, estado="pendiente").update(estado="vencida")
 
-        self.stdout.write(f"Pagadas: {pagadas}. Vencidas: {vencidas}. Por revisar: {sin_respuesta}.")
+        correos = 0
+        for orden in Orden.objects.select_related("evento").filter(
+            estado="pagada", correo_estado="pendiente", correo_intentos__lt=MAX_INTENTOS
+        )[:50]:
+            correos += enviar_confirmacion(orden)
+
+        correos += enviar_pendientes()
+
+        # Reservas que nunca llegaron a dar un correo ni a pagar
+        Orden.objects.filter(
+            comprador_email="", webpay_token=None, estado__in=["vencida", "anulada"],
+            created_at__lt=ahora - timedelta(days=1),
+        ).delete()
+
+        self.stdout.write(
+            f"Pagadas: {pagadas}. Vencidas: {vencidas}. Por revisar: {sin_respuesta}. Correos: {correos}."
+        )

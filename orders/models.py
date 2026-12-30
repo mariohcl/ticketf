@@ -19,7 +19,14 @@ ESTADO_ORDEN = [
     ("devuelta", "Devuelta"),
 ]
 
-MEDIO_PAGO = [("webpay", "Webpay"), ("gratis", "Gratis"), ("manual", "Creada en el panel")]
+MEDIO_PAGO = [
+    ("webpay", "Webpay"),
+    ("gratis", "Gratis"),
+    ("manual", "Creada en el panel"),
+    ("cortesia", "Cortesía"),
+]
+
+CORREO = [("no", "No se envió"), ("pendiente", "Pendiente"), ("enviado", "Enviado"), ("error", "Falló")]
 
 
 class Orden(models.Model):
@@ -27,7 +34,9 @@ class Orden(models.Model):
     codigo = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     cuenta = models.ForeignKey(Cuenta, on_delete=models.CASCADE, related_name="ordenes")
     evento = models.ForeignKey(Evento, on_delete=models.PROTECT, related_name="ordenes")
-    comprador_email = models.EmailField()
+    comprador_email = models.EmailField(blank=True)
+    comprador_nombre = models.CharField(max_length=150, blank=True)
+    patente = models.CharField(max_length=10, blank=True)
     estado = models.CharField(max_length=12, choices=ESTADO_ORDEN, default="pendiente")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -45,6 +54,17 @@ class Orden(models.Model):
         "orders.SharedPurchaseCode", null=True, blank=True, on_delete=models.SET_NULL, related_name="ordenes_que_lo_usan"
     )
     usos_codigo = models.PositiveIntegerField(default=0)
+
+    # Las entradas quedan apartadas hasta esta hora
+    reserva_hasta = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    # Porcentaje vigente al vender: cambiarlo después no altera las liquidaciones
+    comision_porcentaje = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    creada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    correo_estado = models.CharField(max_length=10, choices=CORREO, default="no")
+    correo_intentos = models.PositiveSmallIntegerField(default=0)
 
     # Pago. De la tarjeta solo se guardan los últimos 4 dígitos
     medio_pago = models.CharField(max_length=10, choices=MEDIO_PAGO, blank=True)
@@ -72,6 +92,11 @@ class OrdenItem(models.Model):
     tipo = models.ForeignKey(TipoTicket, on_delete=models.PROTECT, related_name="items_orden")
     cantidad = models.PositiveIntegerField()
     precio_unitario = models.PositiveIntegerField()
+    etapa = models.ForeignKey("tickets.EtapaPrecio", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    @property
+    def subtotal(self):
+        return self.cantidad * self.precio_unitario
 
     def __str__(self):
         return f"{self.cantidad} × {self.tipo.nombre}"
@@ -88,6 +113,10 @@ class Ticket(models.Model):
     ultimo_ingreso = models.DateTimeField(null=True, blank=True)
     ingresos = models.PositiveIntegerField(default=0)
     asistente_email = models.EmailField(blank=True)
+    asistente_nombre = models.CharField(max_length=150, blank=True)
+    # Si se traspasó, quien compró ya no puede ver el código
+    traspasado = models.BooleanField(default=False)
+    etapa = models.ForeignKey("tickets.EtapaPrecio", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     # Precio al momento de la compra, antes de descuentos
     precio = models.PositiveIntegerField(default=0)
     replaced_by = models.OneToOneField("self",null=True,blank=True,on_delete=models.SET_NULL,related_name="replaces",
@@ -107,8 +136,61 @@ class Ticket(models.Model):
         """Es suyo si lo compró o le llegó a su correo, y demostró que ese correo es suyo."""
         if not user.is_authenticated or not user.email_verificado:
             return False
-        correos = {self.asistente_email.lower(), self.orden.comprador_email.lower()}
+        correos = {self.asistente_email.lower()}
+        if not self.traspasado:
+            correos.add(self.orden.comprador_email.lower())
         return user.email.lower() in correos
+
+
+class Devolucion(models.Model):
+    ESTADOS = [
+        ("por_revisar", "Por revisar"),
+        ("hecha", "Hecha"),
+        ("fallida", "Rechazada por Webpay"),
+    ]
+    orden = models.ForeignKey(Orden, on_delete=models.PROTECT, related_name="devoluciones")
+    tickets = models.ManyToManyField(Ticket, blank=True, related_name="devoluciones")
+    monto = models.PositiveIntegerField()
+    motivo = models.CharField(max_length=255)
+    # Parte "por revisar": si se corta la conexión con Webpay, no se sabe si se devolvió
+    estado = models.CharField(max_length=12, choices=ESTADOS, default="por_revisar")
+    detalle = models.CharField(max_length=255, blank=True)
+    creada_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    creada_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-creada_en", "-id")
+
+
+class AvisoEvento(models.Model):
+    """Mensaje a todos los que tienen entradas de un evento."""
+    evento = models.ForeignKey(Evento, on_delete=models.CASCADE, related_name="avisos")
+    asunto = models.CharField(max_length=150)
+    mensaje = models.TextField()
+    creado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-creado_en",)
+
+    def enviados(self):
+        return self.envios.filter(estado="enviado").count()
+
+    def pendientes(self):
+        return self.envios.filter(estado="pendiente").count()
+
+    def fallidos(self):
+        return self.envios.filter(estado="error").count()
+
+
+class AvisoEnvio(models.Model):
+    aviso = models.ForeignKey(AvisoEvento, on_delete=models.CASCADE, related_name="envios")
+    email = models.EmailField()
+    estado = models.CharField(
+        max_length=10, default="pendiente", db_index=True,
+        choices=[("pendiente", "Pendiente"), ("enviado", "Enviado"), ("error", "Falló")],
+    )
+    intentos = models.PositiveSmallIntegerField(default=0)
 
 
 class TicketActionLog(models.Model):

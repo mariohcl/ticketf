@@ -18,6 +18,13 @@
   .history{margin-top:18px}
   .history table{width:100%}
   .history td, .history th{padding:8px 6px;border-bottom:1px solid #eee;font-size:14px}
+  /* El resultado tapa la pantalla: se ve de reojo y a pleno sol */
+  #pantalla{position:fixed;inset:0;z-index:2000;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;padding:24px;border:0;width:100%}
+  #pantalla.ok{display:flex;background:#1b7f3b}
+  #pantalla.bad{display:flex;background:#b71c1c}
+  #pantalla .icono{font-size:120px;line-height:1}
+  #pantalla .texto{font-size:34px;font-weight:700}
+  #pantalla .detalle{font-size:22px}
   .hcode{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace}
 </style>
 
@@ -29,10 +36,21 @@
 
   <input id="code" class="form-control" placeholder="pega/escanea código" autofocus autocomplete="off" autocapitalize="off" spellcheck="false">
 
-  <div class="row-flex">
+  {% if puertas %}
+  <label class="form-label mt-3" for="puerta">Puerta</label>
+  <select id="puerta" class="form-select" style="max-width:320px;">
+    {% for p in puertas %}<option value="{{ p.id }}">{{ p.nombre }}</option>{% endfor %}
+  </select>
+  {% elif hay_puertas %}
+  <div class="alert alert-warning mt-3">Todavía no tienes una puerta asignada. Pídele a quien administra que te agregue a una.</div>
+  {% endif %}
+
+  <div id="contador" class="mt-3" aria-live="polite"></div>
+
+  <div class="row-flex flex-wrap">
     <button id="btn-full" class="btn btn-outline-secondary btn-sm">Pantalla completa</button>
     <label class="chip"><input type="checkbox" id="sound" checked> Sonido</label>
-    <label class="chip"><input type="checkbox" id="big" checked> Alto contraste</label>
+    <label class="chip"><input type="checkbox" id="big" checked> Aviso en pantalla completa</label>
     <button id="btn-open-camera" class="btn btn-outline-primary btn-sm">
       Usar cámara (QR)
     </button>
@@ -54,7 +72,14 @@
   </div>
 
 
+  <button id="pantalla" type="button"></button>
   <div id="result" class="banner warn" style="display:none"></div>
+
+  <details class="mt-4" id="busqueda">
+    <summary>¿No se lee el QR? Buscar a la persona</summary>
+    <input id="buscar" class="form-control mt-2" placeholder="Nombre, correo o número de orden" aria-label="Buscar persona" autocomplete="off">
+    <div id="encontrados" class="list-group mt-2"></div>
+  </details>
 
   <div class="history">
     <h5>Últimas lecturas</h5>
@@ -120,6 +145,8 @@ const MOTIVOS = {
   EXPIRED: '📅 <b>Este ticket ya venció</b>',
   ORDER_NOT_PAID: '⛔ <b>La compra no está pagada</b>',
   ACCOUNT_MISMATCH: '❌ <b>Ticket de otra productora</b>',
+  NO_GATE: '🚪 <b>Elige una puerta que tengas asignada</b>',
+  TICKET_NOT_FOUND: '❌ <b>Este ticket no existe</b>',
   NO_ACCESS: '🔒 <b>No tienes acceso.</b> Inicia sesión y elige tu cuenta.',
 };
 
@@ -133,6 +160,21 @@ function pushHistory(code, estado, evento){
 
 /* ---------- Validación ---------- */
 let lastCode = null, lastTs = 0;
+let cierre;
+function pantalla(ok, texto, detalle){
+  if(!bigOn.checked) return;
+  const p = $('#pantalla');
+  p.className = ok ? 'ok' : 'bad';
+  p.innerHTML = `<div class="icono">${ok ? '✓' : '✕'}</div><div class="texto">${esc(texto)}</div><div class="detalle">${esc(detalle||'')}</div>`;
+  navigator.vibrate?.(ok ? 120 : [200,100,200]);
+  clearTimeout(cierre);
+  cierre = setTimeout(cerrarPantalla, ok ? 1300 : 3000);
+}
+function cerrarPantalla(){ $('#pantalla').className = ''; }
+$('#pantalla').addEventListener('click', cerrarPantalla);
+
+const sinHtml = html => { const d = document.createElement('div'); d.innerHTML = html; return d.textContent; };
+
 async function validar(code){
   // Ignora doble lectura en 1.2s
   const now = Date.now();
@@ -142,24 +184,32 @@ async function validar(code){
   // Un código con otra forma no es de Ticket-F
   if(!uuidRe.test(code)){
     banner('bad', '❌ <b>Este código no es de Ticket-F</b>');
+    pantalla(false, 'Este código no es de Ticket-F');
     beep(220,220,'sawtooth'); pushHistory(code, '❌ inválido');
     return;
   }
 
+  return ingresar(`/orders/validate/${encodeURIComponent(code)}/`, code);
+}
+
+async function ingresar(url, code){
   banner('warn', 'Validando…'); beep(600,50,'triangle');
 
   try{
-    const r = await fetch(`/orders/validate/${encodeURIComponent(code)}/`, {
+    const r = await fetch(url, {
       method:'POST',
-      headers:{'X-CSRFToken': csrftoken, 'X-Requested-With':'fetch'}
+      headers:{'X-CSRFToken': csrftoken, 'X-Requested-With':'fetch'},
+      body: new URLSearchParams({puerta: $('#puerta')?.value || ''})
     });
     const data = await r.json();
 
     if(r.ok){
       const titulo = data.ingresos > 1 ? `Reingreso n.º ${Number(data.ingresos) - 1}` : 'Ticket válido';
-      banner('ok', `✅ <b>${titulo}</b> — <b>${esc(data.tipo)}</b><br><small>${esc(data.code)}</small> — <b>${esc(data.evento)}</b>`);
+      banner('ok', `✅ <b>${titulo}</b> — <b>${esc(data.tipo)}</b><br>${esc(data.nombre || 'Sin nombre')}${data.patente ? ' · ' + esc(data.patente) : ''} — ${esc(data.evento)}`);
+      pantalla(true, data.vip ? titulo + ' · VIP' : titulo, [data.nombre, data.tipo, data.patente].filter(Boolean).join(' · '));
+      actualizarContador();
 
-      document.body.style.background = bigOn.checked ? '#e7ffee' : '';
+      
       beep(880,120,'square'); setTimeout(()=>beep(1175,120,'square'),120);
       pushHistory(code, data.ingresos > 1 ? '✅ reingreso' : '✅ válido', `${data.evento} · ${data.tipo}`);
     }else{
@@ -169,16 +219,16 @@ async function validar(code){
       if((data.error==='TOO_EARLY' || data.error==='EXPIRED') && data.valid_day){
         msg += `<br><small>${data.error==='EXPIRED' ? 'Era para el' : 'Sirve desde el'} ${esc(data.valid_day.split('-').reverse().join('-'))}</small>`;
       }
+      if(data.error==='TOO_MANY') msg = '⏳ <b>Demasiadas lecturas seguidas.</b> Espera un minuto.';
       banner('bad', msg);
-      document.body.style.background = bigOn.checked ? '#ffefef' : '';
+      pantalla(false, sinHtml(msg.split('<br>')[0]), [data.nombre, sinHtml(msg.split('<br>')[1] || '')].filter(Boolean).join(' · '));
+      
       beep(220,220,'sawtooth');
       pushHistory(code, data.error==='ALREADY_USED' ? '⚠️ usado' : data.error==='CANCELLED' ? '⛔ anulado' : '❌ inválido', `${data.evento || '—'} · ${data.tipo || ''}`);
     }
   }catch(e){
-    banner('warn','Problema de red'); document.body.style.background = '';
+    banner('warn','Problema de red');
     pushHistory(code,'⚠️ red');
-  }finally{
-    setTimeout(()=>{ if(bigOn.checked) document.body.style.background=''; }, 1400);
   }
 }
 
@@ -199,8 +249,43 @@ input.addEventListener('input', (e)=>{
   }, 60);
 });
 
-/* Fokus persistente y pantalla completa */
-setInterval(()=>{ if(document.activeElement!==input) input.focus(); }, 800);
+/* ---------- Contador en vivo ---------- */
+async function actualizarContador(){
+  try{
+    const {eventos} = await (await fetch("{% url 'orders:contador' %}")).json();
+    $('#contador').innerHTML = eventos.map(e =>
+      `<div><b>${esc(e.nombre)}</b>: ${Number(e.ingresados)} de ${Number(e.esperados)} adentro${e.aforo ? ` · aforo ${Number(e.aforo)}` : ''}</div>`
+    ).join('');
+  }catch{ /* sin red: queda el último valor */ }
+}
+actualizarContador();
+setInterval(actualizarContador, 10000);
+
+/* ---------- Búsqueda manual ---------- */
+let esperaBusqueda;
+$('#buscar').addEventListener('input', () => {
+  clearTimeout(esperaBusqueda);
+  esperaBusqueda = setTimeout(async () => {
+    const lista = $('#encontrados');
+    const q = $('#buscar').value.trim();
+    if(!q){ lista.replaceChildren(); return; }
+    const {tickets = []} = await (await fetch(`{% url 'orders:buscar-asistente' %}?q=${encodeURIComponent(q)}`)).json();
+    lista.replaceChildren(...tickets.map(t => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'list-group-item list-group-item-action';
+      b.textContent = `${t.nombre} · ${t.tipo} · ${t.correo} · orden #${t.orden}${t.entro ? ' · ya entró' : ''}`;
+      b.addEventListener('click', () => {
+        if(confirm(`¿Dar ingreso a ${t.nombre} (${t.tipo})? Pídele su documento.`)) ingresar(`/orders/validar/manual/${t.id}/`, `${t.nombre} (búsqueda)`);
+      });
+      return b;
+    }));
+    if(!tickets.length) lista.textContent = 'Sin resultados en los eventos de hoy.';
+  }, 300);
+});
+
+/* Foco persistente y pantalla completa. No le quita el foco a la búsqueda ni a la puerta */
+setInterval(()=>{ if(!document.activeElement || document.activeElement===document.body) input.focus(); }, 800);
 $('#btn-full').onclick = ()=>{ const el=document.documentElement;
   if(!document.fullscreenElement){ el.requestFullscreen?.(); } else { document.exitFullscreen?.(); }
 };

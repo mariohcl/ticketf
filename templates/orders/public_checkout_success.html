@@ -16,7 +16,7 @@
       ¡Tu compra fue realizada con éxito!
     </h1>
     <p class="checkout-success-subtitle">
-      Enviamos el enlace para ver tus tickets a <strong>{{ orden.comprador_email }}</strong>. Guarda también esta página.
+      Enviamos tus tickets a <strong>{{ orden.comprador_email }}</strong>. Guarda también esta página.
     </p>
   </div>
 
@@ -49,15 +49,16 @@
         <ul class="list-group list-group-flush">
           {% for t in tickets %}
             <li class="list-group-item">
-              <div class="d-flex flex-column flex-md-row justify-content-between">
+              <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center">
                 <div>
                   <div class="fw-semibold">{{ t.tipo.nombre }}</div>
-                  <div class="small text-muted">ID {{ t.id }}</div>
+                  <div class="small text-muted">
+                    {% if t.traspasado %}Traspasada a {{ t.asistente_nombre }}{% else %}{{ t.asistente_nombre|default:"Sin nombre todavía" }}{% endif %}
+                  </div>
                 </div>
-                <div class="mt-2 mt-md-0 text-md-end">
-                  <div class="small text-muted">Código de ticket</div>
-                  <code class="ticket-code">{{ t.code }}</code>
-                </div>
+                {% if not t.traspasado %}
+                <a class="btn btn-sm btn-outline-primary mt-2 mt-md-0" href="{% url 'orders:public-ticket' t.code %}">Ver entrada</a>
+                {% endif %}
               </div>
             </li>
           {% endfor %}
@@ -97,7 +98,7 @@
           <div class="mb-4">
             <h5 class="card-title">¿Qué puedes hacer ahora?</h5>
             <p class="card-text small text-muted">
-              Descarga tus tickets en PDF o vuelve al evento para revisar más información.
+              Abre cada entrada para verla en el celular, ponerle nombre o traspasarla.
             </p>
           </div>
 
@@ -119,22 +120,5 @@
 
   </div>
 </div>
-
-<script nonce="{{ request.csp_nonce }}">
-  (() => {
-    const slug = "{{ orden.evento.slug }}";
-
-    const KEYS = [
-      'checkout_cart',
-      'checkout_totals',
-      'checkout_payload',
-      'checkout_promo',
-      'checkout_buyer',
-    ];
-    KEYS.forEach(k => sessionStorage.removeItem(k));
-
-    sessionStorage.setItem('checkout_cleared_for', slug);
-  })();
-</script>
 
 {% endblock %}
