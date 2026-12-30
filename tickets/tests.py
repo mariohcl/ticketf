@@ -15,11 +15,11 @@ class DescuentosTests(BaseTestCase):
             "monto_descuento": 15000, "usos_maximos": 999, "activo": "on",
         }
 
-    def test_solo_el_equipo_de_la_cuenta(self):
+    def test_solo_los_admin_de_la_cuenta(self):
         d = DiscountCode.objects.create(
             cuenta=self.cuenta, evento=self.evento, nombre="d", codigo="D", monto_descuento=1
         )
-        for user in [None, self.sin_rol, self.admin_b]:
+        for user in [None, self.sin_rol, self.staff, self.admin_b]:
             with self.subTest(user=user):
                 self.client.logout()
                 if user:
@@ -30,7 +30,7 @@ class DescuentosTests(BaseTestCase):
                     self.client.post(reverse(f"tickets:{vista}", args=[d.id]), self.datos("HACK"))
                 self.assertEqual(list(DiscountCode.objects.values_list("codigo", flat=True)), ["D"])
 
-        self.client.force_login(self.staff)
+        self.client.force_login(self.admin)
         self.client.post(reverse("tickets:discounts_create"), self.datos("BUENO"))
         self.assertTrue(DiscountCode.objects.filter(codigo="BUENO", cuenta=self.cuenta).exists())
 

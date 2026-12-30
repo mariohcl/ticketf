@@ -19,9 +19,12 @@ from django.contrib import admin
 from django.urls import path, include
 from django.contrib.auth import views as auth_views
 from django.conf import settings
+from django.views.generic import RedirectView
 from django.conf.urls.static import static
 
 urlpatterns = [
+    # El admin de Django entra por el mismo inicio de sesión, con sus límites y dos pasos
+    path("admin/login/", RedirectView.as_view(pattern_name="accounts:login", query_string=True)),
     path("admin/", admin.site.urls),
     path("", include(("public.urls", "public"), namespace="public")),   # ⬅️ el home real
     path("accounts/", include(("accounts.urls", "accounts"), namespace="accounts")),
@@ -29,7 +32,6 @@ urlpatterns = [
     path("tickets/", include(("tickets.urls", "tickets"), namespace="tickets")),
     path("orders/", include(("orders.urls", "orders"), namespace="orders")),
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
-    path("accounts/", include("django.contrib.auth.urls")),
 
 ]
 

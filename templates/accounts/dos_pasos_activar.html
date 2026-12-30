@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Activa la verificación en dos pasos{% endblock %}
+{% block content %}
+<div class="container container-int">
+<h1>Activa la verificación en dos pasos</h1>
+{% if obligatorio %}<p>Tu rol la necesita para entrar al panel.</p>{% endif %}
+<ol>
+  <li>Instala Google Authenticator, Microsoft Authenticator o Authy en tu celular.</li>
+  <li>En la app, agrega una cuenta y escanea este código.</li>
+  <li>Escribe abajo los 6 dígitos que muestra.</li>
+</ol>
+<img src="{{ qr }}" alt="Código QR para la app" width="220" height="220">
+<p class="small">¿No puedes escanearlo? Escribe esta clave en la app: <code>{{ secreto }}</code></p>
+<form method="post" style="max-width:320px;">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <label for="codigo" class="form-label">Código</label>
+  <input id="codigo" name="codigo" class="form-control mb-3" autocomplete="one-time-code" inputmode="numeric" autofocus required>
+  <button class="btn btn-primary btn-site">Activar</button>
+</form>
+</div>
+{% endblock %}

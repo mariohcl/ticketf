@@ -1,0 +1,12 @@
+{% autoescape off %}Hola {{ user.first_name }},
+
+Te agregaron al equipo de {{ cuenta.nombre }} en Ticket-F para validar entradas en la puerta.
+
+Crea tu clave aquí (el enlace dura 3 días):
+{{ enlace }}
+
+Si venció, pide uno nuevo en "¿Olvidaste tu contraseña?".
+
+Saludos,
+El equipo de Ticket-F
+{% endautoescape %}

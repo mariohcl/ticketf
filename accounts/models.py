@@ -121,3 +121,38 @@ class Profile(models.Model):
     def __str__(self):
         return f"{self.nombres} {self.apellido1} ({self.user.email})"
 
+
+
+class RegistroAuditoria(models.Model):
+    """Quién hizo qué, cuándo y desde dónde. Solo se agrega: nadie lo edita desde el sitio."""
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    cuenta = models.ForeignKey(Cuenta, null=True, blank=True, on_delete=models.CASCADE, related_name="auditoria")
+    accion = models.CharField(max_length=60)
+    detalle = models.CharField(max_length=300, blank=True)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    creado_en = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ("-creado_en", "-id")
+
+    def __str__(self):
+        return f"{self.creado_en:%Y-%m-%d %H:%M} · {self.accion}"
+
+
+class DosPasos(models.Model):
+    """Verificación en dos pasos con una app como Google Authenticator."""
+    usuario = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="dos_pasos")
+    secreto = models.CharField(max_length=64)
+    activo = models.BooleanField(default=False)
+    ultimo_paso = models.BigIntegerField(default=0)  # evita usar dos veces el mismo código
+    respaldos = models.JSONField(default=list)  # códigos de respaldo, cifrados en un solo sentido
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+
+class LimiteIntentos(models.Model):
+    """Cuenta los intentos por ventana de tiempo. Está en la base para que valga en todos los procesos."""
+    clave = models.CharField(max_length=64, unique=True)
+    inicio = models.DateTimeField()
+    cantidad = models.PositiveIntegerField(default=0)

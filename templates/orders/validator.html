@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block title %}Validador{% endblock %}
+{% extends "base.html" %}{% load static %}{% block title %}Validador{% endblock %}
 {% block content %}
 <style>
   :root{
@@ -67,10 +67,10 @@
 
 </div>
 
-<script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+<script src="{% static 'core/vendor/html5-qrcode.min.js' %}"></script>
 
 
-<script>
+<script nonce="{{ request.csp_nonce }}">
 /* ---------- CSRF ---------- */
 function getCookie(name){
   const value = `; ${document.cookie}`; const parts = value.split(`; ${name}=`);

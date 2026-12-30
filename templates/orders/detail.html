@@ -67,7 +67,7 @@
         <div class="d-flex gap-2 flex-wrap">
           <!-- ANULAR -->
           <form method="post" action="{% url 'orders:ticket-cancel' t.id %}"
-                onsubmit="return confirm('¿Anular ticket #{{ t.id }}?');">
+                data-confirmar="¿Anular ticket #{{ t.id }}?">
             {% csrf_token %}
             <button class="btn btn-sm btn-outline-danger"
                     {% if t.estado == 'anulado' %}disabled{% endif %}>
@@ -77,7 +77,7 @@
 
           <!-- REEMITIR (anula y crea reemplazo) -->
           <form method="post" action="{% url 'orders:ticket-reissue' t.id %}"
-                onsubmit="return confirm('¿Reemitir ticket #{{ t.id }}? Esto anula el actual y genera otro.');">
+                data-confirmar="¿Reemitir ticket #{{ t.id }}? Esto anula el actual y genera otro.">
             {% csrf_token %}
             <button class="btn btn-sm btn-outline-warning">
               Reemitir

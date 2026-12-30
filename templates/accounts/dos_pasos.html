@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Verificación en dos pasos{% endblock %}
+{% block content %}
+<div class="container container-int">
+<h1>Verificación en dos pasos</h1>
+<p>Escribe el código de 6 dígitos de tu app. Si perdiste el celular, usa un código de respaldo.</p>
+<form method="post" style="max-width:320px;">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <label for="codigo" class="form-label">Código</label>
+  <input id="codigo" name="codigo" class="form-control mb-3" autocomplete="one-time-code" autofocus required>
+  <button class="btn btn-primary btn-site">Entrar</button>
+</form>
+</div>
+{% endblock %}

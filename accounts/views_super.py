@@ -3,6 +3,7 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django.shortcuts import render, redirect, get_object_or_404
 from django import forms
 from .models import Cuenta, UsuarioRol, User
+from .auditoria import auditar
 from .forms import AsignarAdminForm, EditarAdminForm
 
 
@@ -24,7 +25,8 @@ def super_cuentas(request):
 def super_crear_cuenta(request):
     form = CuentaForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        cuenta = form.save()
+        auditar(request, "Creó la cuenta", cuenta=cuenta)
         return redirect("accounts:super_cuentas")
     return render(request, "super/cuenta_form.html", {"form": form})
 
@@ -56,6 +58,7 @@ def super_asignar_admin(request, cuenta_id):
                 rol.activo = True
                 rol.save()
 
+            auditar(request, "Asignó admin", f"usuario #{user.pk}", cuenta)
             messages.success(
                 request,
                 f"{email} ahora es ADMIN de la cuenta {cuenta.nombre}."
@@ -101,6 +104,7 @@ def eliminar_admin(request, cuenta_id, rol_id):
     )
 
     if request.method == "POST":
+        auditar(request, "Quitó admin", f"usuario #{rol.usuario_id}", cuenta)
         rol.delete()
         messages.success(
             request,
@@ -141,6 +145,7 @@ def editar_admin(request, cuenta_id, rol_id):
                 user.set_password(nueva_password)
 
             user.save()
+            auditar(request, "Editó admin", f"usuario #{user.pk}" + (", cambió su clave" if nueva_password else ""), cuenta)
             messages.success(request, "Admin actualizado correctamente.")
             return redirect("accounts:ver_admins", cuenta_id=cuenta.id)
     else:
@@ -165,6 +170,7 @@ def super_editar_cuenta(request, cuenta_id):
         form = CuentaForm(request.POST, instance=cuenta)
         if form.is_valid():
             form.save()
+            auditar(request, "Editó la cuenta", ", ".join(form.changed_data), cuenta)
             messages.success(request, "Cuenta actualizada correctamente.")
             return redirect("accounts:super_cuentas")
     else:
@@ -188,6 +194,7 @@ def super_eliminar_cuenta(request, cuenta_id):
         nombre = cuenta.nombre
         cuenta.estado = "suspendida"
         cuenta.save()
+        auditar(request, "Suspendió la cuenta", cuenta=cuenta)
 
         messages.success(
             request,
@@ -210,6 +217,7 @@ def super_reactivar_cuenta(request, cuenta_id):
     if request.method == "POST":
         cuenta.estado = "activa"
         cuenta.save()
+        auditar(request, "Reactivó la cuenta", cuenta=cuenta)
         messages.success(request, f"La cuenta '{cuenta.nombre}' fue reactivada correctamente.")
         return redirect("accounts:super_cuentas")
 

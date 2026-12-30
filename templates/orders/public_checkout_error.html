@@ -2,10 +2,12 @@
 {% block title %}Error en el pago{% endblock %}
 {% block content %}
 <div class="container container-int">
-  <h1>{% if reason == "cancelled" %}Anulaste el pago{% else %}No se completó el pago{% endif %}</h1>
+  <h1>{% if reason == "cancelled" %}Anulaste el pago{% else %}{% if reason == "link-expired" %}Este enlace venció{% else %}No se completó el pago{% endif %}{% endif %}</h1>
 
   {% if reason == "cancelled" %}
     <p>No se hizo ningún cobro. Puedes intentarlo de nuevo cuando quieras.</p>
+  {% elif reason == "link-expired" %}
+    <p>Los tickets se pueden ver hasta un mes después del evento.</p>
   {% elif reason == "timeout" %}
     <p>Se acabó el tiempo para pagar. No se hizo ningún cobro.</p>
   {% elif reason == "missing-token" %}
@@ -21,7 +23,7 @@
   {% endif %}
 
   <div class="mt-3">
-    {% if event %}
+    {% if event and reason != "link-expired" %}
     <a href="{% url 'orders:public-checkout-step1' event.slug %}" class="btn btn-primary a-site">
         {% if reason == "unconfirmed" %}Volver al evento{% else %}Reintentar la compra{% endif %}
     </a>

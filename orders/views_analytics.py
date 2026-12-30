@@ -58,7 +58,7 @@ def resumen_tickets(tickets):
 
 
 # --- Vista principal del dashboard ---
-@require_role("superadmin", "admin", "staff")
+@require_role("superadmin", "admin")
 def event_summary(request, event_id):
     cuenta = get_current_cuenta(request)
     evento = get_object_or_404(Evento, pk=event_id, cuenta=cuenta)
@@ -67,7 +67,7 @@ def event_summary(request, event_id):
 
 
 # --- Endpoint de datos filtrados para AJAX ---
-@require_role("superadmin", "admin", "staff")
+@require_role("superadmin", "admin")
 def event_summary_data(request, event_id):
     cuenta = get_current_cuenta(request)
     evento = get_object_or_404(Evento, pk=event_id, cuenta=cuenta)

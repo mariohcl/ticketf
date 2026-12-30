@@ -1,8 +1,17 @@
+import uuid
+
+from django.core.validators import MinValueValidator
 from django.db import models
 from accounts.models import Cuenta
 from django.utils.text import slugify
 
 ESTADOS = [("borrador","Borrador"),("activo","Activo"),("inactivo","Inactivo"),("cancelado","Cancelado")]
+
+def ruta_banner(instance, filename):
+    """El nombre lo pone el sitio: el original puede traer cualquier cosa."""
+    extension = filename.rsplit(".", 1)[-1].lower()
+    return f"event_banners/{uuid.uuid4().hex}.{extension}"
+
 
 class EventoQuerySet(models.QuerySet):
     def a_la_venta(self):
@@ -19,10 +28,14 @@ class Evento(models.Model):
     fecha_inicio = models.DateField(null=True, blank=True)
     fecha_termino = models.DateField(null=True, blank=True)
     ubicacion = models.CharField(max_length=200, blank=True)
-    banner = models.ImageField(upload_to="event_banners/", blank=True, null=True)
+    banner = models.ImageField(upload_to=ruta_banner, blank=True, null=True)
     descripcion = models.TextField(blank=True)  
     creado_en = models.DateTimeField(auto_now_add=True)
     actualizado_en = models.DateTimeField(auto_now=True)
+    max_por_persona = models.PositiveSmallIntegerField(
+        "Máximo de entradas por persona", default=10, validators=[MinValueValidator(1)],
+        help_text="Suma todas las compras hechas con un mismo correo. No cuenta estacionamientos.",
+    )
     codigo_compartido = models.BooleanField(
         "Regalar código para compartir",
         default=False,

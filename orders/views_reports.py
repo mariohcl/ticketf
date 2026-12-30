@@ -15,7 +15,7 @@ from django.db.models import Sum
 from django.shortcuts import get_object_or_404, render
 
 
-@require_role("superadmin", "admin", "staff")
+@require_role("superadmin", "admin")
 def event_report_pdf(request, event_id):
     cuenta = get_current_cuenta(request)
     evento = get_object_or_404(Evento, pk=event_id, cuenta=cuenta)
@@ -38,7 +38,7 @@ def event_report_pdf(request, event_id):
     return resp
 
 
-@require_role("superadmin", "admin", "staff")
+@require_role("superadmin", "admin")
 def event_financial_report(request, event_id):
     """
     Reporte financiero por evento:

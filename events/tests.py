@@ -1,7 +1,13 @@
+import io
+
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
+from PIL import Image
+
 from core.pruebas import BaseTestCase
-from events.models import Evento
+from events.models import Evento, ruta_banner
+from events.views import EventoForm
 from orders.models import Orden
 from orders.services.checkout import crear_orden_pendiente
 
@@ -41,3 +47,29 @@ class EliminarTests(BaseTestCase):
         self.client.post(self.del_tipo)
         self.client.post(self.del_evento)
         self.assertFalse(Evento.objects.filter(pk=self.evento.pk).exists())
+
+
+class ImagenTests(BaseTestCase):
+    def subir(self, contenido, nombre):
+        return EventoForm(
+            {"nombre": "x", "estado": "activo", "max_por_persona": 5}, {"banner": SimpleUploadedFile(nombre, contenido)}
+        )
+
+    def imagen(self, formato, lado=10):
+        buf = io.BytesIO()
+        Image.new("RGB", (lado, lado)).save(buf, formato)
+        return buf.getvalue()
+
+    def test_solo_imagenes_de_verdad(self):
+        for contenido, nombre in [
+            (b"<script>alert(1)</script>", "a.png"), (b"<svg xmlns='http://www.w3.org/2000/svg'/>", "a.svg"),
+            (self.imagen("GIF"), "a.gif"), (self.imagen("PNG", 6001), "a.png"),
+        ]:
+            with self.subTest(nombre=nombre):
+                self.assertIn("banner", self.subir(contenido, nombre).errors)
+
+    def test_el_nombre_lo_pone_el_sitio(self):
+        form = self.subir(self.imagen("PNG"), "mi foto.jpg")
+        self.assertTrue(form.is_valid(), form.errors)
+        ruta = ruta_banner(None, form.cleaned_data["banner"].name)
+        self.assertRegex(ruta, r"^event_banners/[0-9a-f]{32}\.png$")

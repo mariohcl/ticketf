@@ -69,6 +69,11 @@ SECURE_SSL_REDIRECT = HTTPS
 SESSION_COOKIE_SECURE = HTTPS
 CSRF_COOKIE_SECURE = HTTPS
 
+# HSTS: el navegador recuerda que el sitio es solo HTTPS. Parte en una hora porque no se
+# puede deshacer antes de que venza. Cuando todo funcione, subirlo a 31536000 (un año).
+SECURE_HSTS_SECONDS = int(os.environ.get("HSTS_SEGUNDOS") or 3600) if HTTPS else 0
+SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_PRELOAD = env_bool("HSTS_SUBDOMINIOS")
+
 # Solo si el sitio está detrás de un proxy que define X-Forwarded-Proto
 # (Nginx, balanceador de AWS). Sin proxy, cualquiera podría falsear ese encabezado.
 if env_bool("DETRAS_DE_PROXY"):
@@ -96,11 +101,13 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'core.middleware.CabecerasSeguridadMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'accounts.middleware.DosPasosMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
@@ -204,6 +211,16 @@ else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL") or "no-reply@ticket-f.local"
+
+
+# Dirección del sitio, para los enlaces de los correos que se envían sin una visita de por medio
+SITIO_URL = (os.environ.get("SITIO_URL") or "http://127.0.0.1:8000").rstrip("/")
+
+# Verificación en dos pasos obligatoria para superadmin y admin
+DOS_PASOS_OBLIGATORIO = env_bool("DOS_PASOS_OBLIGATORIO", not DEBUG)
+
+# Meses que se guarda el correo de los compradores después del evento
+MESES_CONSERVAR_DATOS = int(os.environ.get("MESES_CONSERVAR_DATOS") or 12)
 
 
 # Webpay: "integracion" (pruebas, sin dinero real) o "produccion"

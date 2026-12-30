@@ -12,6 +12,9 @@ from django.views.decorators.http import require_http_methods
 from django.contrib.auth.decorators import login_required
 
 # Apps del proyecto
+from accounts.auditoria import auditar
+from accounts.limites import limitar
+from core.red import ip_cliente
 from accounts.utils import get_current_cuenta, require_role, tiene_rol
 from events.models import Evento
 from tickets.models import TipoTicket
@@ -75,7 +78,7 @@ class OrderForm(forms.Form):
 MAX_POR_TIPO_PANEL = 20
 
 
-@require_role("admin", "staff")
+@require_role("superadmin", "admin")
 def order_list(request):
     cuenta = get_current_cuenta(request)
 
@@ -122,7 +125,7 @@ def order_list(request):
 
 
 
-@require_role("superadmin", "admin", "staff")
+@require_role("superadmin", "admin")
 def order_create(request):
     cuenta = get_current_cuenta(request)
     eventos = Evento.objects.filter(cuenta=cuenta)
@@ -166,13 +169,14 @@ def order_create(request):
                 )
             finalizar_pago_y_generar_codigo(orden, medio_pago="manual")
 
+        auditar(request, "Creó una orden en el panel", f"orden #{orden.id}, ${orden.total}")
         messages.success(request, f"{orden.tickets.count()} tickets generados.")
         return redirect("orders:detail", pk=orden.id)
 
     return render(request, "orders/create.html", {"eventos": eventos})
 
 
-@require_role("superadmin", "admin", "staff")
+@require_role("superadmin", "admin")
 def order_detail(request, pk):
     cuenta = get_current_cuenta(request)
     orden = get_object_or_404(Orden, pk=pk, cuenta=cuenta)
@@ -215,9 +219,10 @@ def _uuid(valor):
 
 
 @require_http_methods(["POST"])
+@limitar("validar", 120, 1, por="usuario", json=True)
 def validate_ticket(request, code):
     # La pantalla del validador espera JSON, no una redirección
-    if not tiene_rol(request, "admin", "staff"):
+    if not tiene_rol(request, "superadmin", "admin", "staff"):
         return JsonResponse({"ok": False, "error": "NO_ACCESS"}, status=403)
 
     cuenta = get_current_cuenta(request)
@@ -226,7 +231,7 @@ def validate_ticket(request, code):
         ValidationLog.objects.create(
             cuenta=cuenta, ticket=ticket, evento=ticket.evento if ticket else None,
             result=result, note=note, usuario=request.user,
-            ip=request.META.get('REMOTE_ADDR'), user_agent=request.META.get('HTTP_USER_AGENT', ''),
+            ip=ip_cliente(request), user_agent=request.META.get('HTTP_USER_AGENT', ''),
         )
 
     codigo = _uuid(code)
@@ -259,7 +264,7 @@ def validate_ticket(request, code):
     return JsonResponse({"ok": True, "code": str(t.code), "ingresos": t.ingresos, **datos})
 
 
-@require_role("admin","staff")
+@require_role("superadmin", "admin", "staff")
 def validator_page(request):
     """
     Página de validación con autofocus. El input recibe el código del QR (uuid).

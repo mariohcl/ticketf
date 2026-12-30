@@ -1,14 +1,19 @@
 import io
 import os
+import sqlite3
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 from django.conf import settings
+from django.db import connection
 from django.core.management import CommandError, call_command
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from transbank.common.integration_type import IntegrationType
 
+from accounts.models import Cuenta
 from core.checks import correo_configurado
 from core.webpay import wb
 
@@ -109,3 +114,20 @@ class DatosDemoTests(TestCase):
     def test_no_funciona_en_produccion(self):
         with self.assertRaises(CommandError):
             call_command("datos_demo")
+
+
+class RespaldoTests(TransactionTestCase):
+    def test_respalda_se_puede_leer_y_borra_los_antiguos(self):
+        Cuenta.objects.create(nombre="Para respaldar")
+        with tempfile.TemporaryDirectory() as carpeta:
+            for i in range(3):
+                Path(carpeta, f"ticketf-2020010{i}-000000.{'dump' if connection.vendor == 'postgresql' else 'sqlite3'}").touch()
+            call_command("respaldar", destino=carpeta, conservar=2, stdout=io.StringIO())
+            archivos = sorted(p for p in Path(carpeta).iterdir() if "media" not in p.name)
+            self.assertEqual(len(archivos), 2)
+            if connection.vendor == "sqlite":
+                copia = sqlite3.connect(archivos[-1])
+                self.assertEqual(copia.execute("select nombre from accounts_cuenta").fetchall(), [("Para respaldar",)])
+                copia.close()
+            else:
+                self.assertTrue(archivos[-1].read_bytes().startswith(b"PGDMP"))

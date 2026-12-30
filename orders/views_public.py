@@ -5,13 +5,18 @@ from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from accounts.limites import limitar
 from core.webpay import wb
 from events.models import Evento
 from orders.services.checkout import (
     CompraError,
+    corresponde,
     crear_orden_pendiente,
+    datos_de_pago,
+    esta_autorizado,
     finalizar_pago_y_generar_codigo,
 )
 from orders.services.correo import enviar_confirmacion
@@ -47,9 +52,12 @@ def checkout_step1(request, slug):
 
 
 
+@never_cache
 def public_checkout_success(request, codigo):
     """El código de la orden es secreto: quien tiene el enlace es quien compró."""
     orden = get_object_or_404(Orden, codigo=codigo, estado="pagada")
+    if not orden.enlace_vigente():
+        return _pagina_error(request, orden.evento, "link-expired")
     tickets = orden.tickets.exclude(estado="anulado").select_related("tipo")
 
     contexto = {
@@ -107,6 +115,7 @@ def checkout_step3_form(request, slug):
 
 
 @require_POST
+@limitar("comprar", 30, 10)
 def public_checkout_pay(request, slug):
     """
     Crea la orden pendiente con lo que eligió la persona e inicia el pago en Webpay.
@@ -139,7 +148,7 @@ def public_checkout_pay(request, slug):
     # Entradas gratuitas o 100% descontadas: no pasan por Webpay
     if orden.total == 0:
         finalizar_pago_y_generar_codigo(orden, medio_pago="gratis")
-        enviar_confirmacion(request, orden)
+        enviar_confirmacion(orden, request)
         return redirect("orders:public-checkout-success", codigo=orden.codigo)
 
     # URL a la que Webpay volverá después del pago
@@ -228,24 +237,21 @@ def webpay_return(request, slug):
         logger.exception("No se pudo confirmar ni consultar la orden %s", orden.id)
         return _pagina_error(request, evento, "unconfirmed", orden)
 
-    if tx.get("response_code") != 0 or tx.get("status") != "AUTHORIZED":
+    if not esta_autorizado(tx):
         Orden.objects.filter(pk=orden.pk).exclude(
             estado__in=["pagada", "devuelta"]
         ).update(estado="rechazada")
         return _pagina_error(request, evento, "not-authorized")
 
-    if tx.get("amount") != orden.total or tx.get("buy_order") != orden.buy_order:
+    if not corresponde(tx, orden):
         logger.error("El pago de la orden %s no coincide con lo cobrado", orden.id)
         return _pagina_error(request, evento, "unconfirmed", orden)
 
     es_nueva = finalizar_pago_y_generar_codigo(
         orden,
         medio_pago="webpay",
-        datos_pago={
-            "authorization_code": str(tx.get("authorization_code") or "")[:10],
-            "card_last4": str((tx.get("card_detail") or {}).get("card_number") or "")[-4:],
-        },
+        datos_pago=datos_de_pago(tx),
     )
     if es_nueva:
-        enviar_confirmacion(request, orden)
+        enviar_confirmacion(orden, request)
     return redirect("orders:public-checkout-success", codigo=orden.codigo)

@@ -1,5 +1,6 @@
 from django.http import HttpResponse, Http404
 from django.shortcuts import get_object_or_404
+from django.views.decorators.cache import never_cache
 from django.template.loader import render_to_string
 from accounts.utils import get_current_cuenta, require_role
 from .models import Ticket
@@ -24,7 +25,7 @@ def _qr_data_url(data: str) -> str:
     return f"data:image/png;base64,{b64}"
 
 
-@require_role("superadmin","admin","staff")
+@require_role("superadmin", "admin")
 def ticket_pdf_by_code(request, code):
     cuenta = get_current_cuenta(request)
     ticket = get_object_or_404(Ticket, code=code)
@@ -42,10 +43,13 @@ def ticket_pdf_by_code(request, code):
     resp["Content-Disposition"] = f'inline; filename="ticket_{ticket.id}.pdf"'
     return resp
 
+@never_cache
 def order_tickets_pdf(request, codigo):
     from orders.models import Orden, Ticket
 
     orden = get_object_or_404(Orden, codigo=codigo, estado="pagada")
+    if not orden.enlace_vigente():
+        raise Http404("El enlace venció.")
     tickets = list(
         Ticket.objects.filter(orden=orden).exclude(estado="anulado").select_related("tipo", "evento")
     )

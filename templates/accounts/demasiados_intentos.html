@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Demasiados intentos{% endblock %}
+{% block content %}
+<div class="container container-int">
+<h1>Demasiados intentos</h1>
+<p>{{ mensaje }}</p>
+<a class="btn btn-primary a-site" href="{% url 'public:home' %}">Volver al inicio</a>
+</div>
+{% endblock %}

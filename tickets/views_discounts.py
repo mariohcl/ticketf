@@ -1,6 +1,7 @@
 # tickets/views_discounts.py
 from django.shortcuts import render, redirect, get_object_or_404
 from django import forms
+from accounts.auditoria import auditar
 from accounts.utils import get_current_cuenta, require_role
 from events.models import Evento
 from tickets.models import TipoTicket, DiscountCode
@@ -31,13 +32,13 @@ class DiscountForm(forms.ModelForm):
         self.fields["activo"].widget.attrs.update({"class": "form-check-input"})
 
 
-@require_role("admin", "staff")
+@require_role("superadmin", "admin")
 def discounts_list(request):
     cuenta = get_current_cuenta(request)
     qs = DiscountCode.objects.filter(cuenta=cuenta).select_related("evento", "tipo_ticket")
     return render(request, "tickets/discounts_list.html", {"cuenta": cuenta, "items": qs})
 
-@require_role("admin", "staff")
+@require_role("superadmin", "admin")
 def discounts_create(request):
     cuenta = get_current_cuenta(request)
 
@@ -54,11 +55,12 @@ def discounts_create(request):
         else:
             d.usos_actuales = 0
             d.save()
+            auditar(request, "Creó un descuento", f"{d.codigo}: ${d.monto_descuento}, {d.usos_maximos} usos")
             return redirect("tickets:discounts_list")
 
     return render(request, "tickets/discounts_form.html", {"cuenta": cuenta, "form": form})
 
-@require_role("admin", "staff")
+@require_role("superadmin", "admin")
 def discounts_edit(request, pk):
     cuenta = get_current_cuenta(request)
     descuento = get_object_or_404(DiscountCode, pk=pk, cuenta=cuenta)
@@ -76,6 +78,7 @@ def discounts_edit(request, pk):
         else:
             # NO tocamos usos_actuales aquí, solo se modifica lo que venga del form
             d.save()
+            auditar(request, "Editó un descuento", f"{d.codigo}: {', '.join(form.changed_data)}")
             messages.success(request, "Descuento actualizado correctamente.")
             return redirect("tickets:discounts_list")
 
@@ -85,7 +88,7 @@ def discounts_edit(request, pk):
         {"cuenta": cuenta, "form": form},
     )
 
-@require_role("admin", "staff")
+@require_role("superadmin", "admin")
 def discounts_delete(request, pk):
     cuenta = get_current_cuenta(request)
     descuento = get_object_or_404(DiscountCode, pk=pk, cuenta=cuenta)
@@ -93,6 +96,7 @@ def discounts_delete(request, pk):
     if request.method == "POST":
         nombre = descuento.codigo
         descuento.delete()
+        auditar(request, "Eliminó un descuento", nombre)
         messages.success(request, f"El descuento '{nombre}' fue eliminado correctamente.")
         return redirect("tickets:discounts_list")
 

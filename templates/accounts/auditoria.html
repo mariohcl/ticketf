@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Registro de actividad{% endblock %}
+{% block content %}
+<div class="container container-int">
+<h1>Registro de actividad</h1>
+{% if user.is_superuser %}
+<p>{% if todas %}<a href="?">Ver solo {{ cuenta.nombre }}</a>{% else %}<a href="?todas=1">Ver todas las cuentas</a>{% endif %}</p>
+{% endif %}
+<table class="table">
+  <tr><th>Fecha</th>{% if todas %}<th>Cuenta</th>{% endif %}<th>Quién</th><th>Acción</th><th>Detalle</th><th>IP</th></tr>
+  {% for r in page_obj %}
+  <tr>
+    <td>{{ r.creado_en|date:"d-m-Y H:i" }}</td>
+    {% if todas %}<td>{{ r.cuenta.nombre|default:"—" }}</td>{% endif %}
+    <td>{{ r.usuario.email|default:"Usuario eliminado" }}</td>
+    <td>{{ r.accion }}</td>
+    <td>{{ r.detalle }}</td>
+    <td>{{ r.ip|default:"—" }}</td>
+  </tr>
+  {% empty %}
+  <tr><td colspan="6">Todavía no hay actividad.</td></tr>
+  {% endfor %}
+</table>
+{% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}{% if todas %}&todas=1{% endif %}">Más recientes</a>{% endif %}
+{% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}{% if todas %}&todas=1{% endif %}">Más antiguas</a>{% endif %}
+<p class="mt-3"><a class="btn btn-outline-secondary a-site" href="{% url 'accounts:admin_dashboard' %}">Volver</a></p>
+</div>
+{% endblock %}

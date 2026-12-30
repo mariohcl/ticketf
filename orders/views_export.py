@@ -2,6 +2,7 @@ import csv
 from django.http import StreamingHttpResponse
 from django.utils.timezone import localtime
 from django.shortcuts import get_object_or_404
+from accounts.auditoria import auditar
 from accounts.utils import get_current_cuenta, require_role
 from events.models import Evento
 from .models import Ticket
@@ -18,7 +19,7 @@ def _celda(valor):
     return "'" + texto if texto.startswith(("=", "+", "-", "@", "\t", "\r")) else texto
 
 
-@require_role("superadmin", "admin", "staff")
+@require_role("superadmin", "admin")
 def export_event_tickets_csv(request, event_id):
     cuenta = get_current_cuenta(request)
     evento = get_object_or_404(Evento, pk=event_id, cuenta=cuenta)
@@ -29,6 +30,8 @@ def export_event_tickets_csv(request, event_id):
         .select_related("orden", "tipo", "evento")
         .order_by("id")
     )
+
+    auditar(request, "Exportó los asistentes", f"evento #{evento.id}")
 
     def generate():
         escritor = csv.writer(_Eco())

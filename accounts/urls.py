@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from . import views_super
+from . import views_seguridad
 
 from .views_super import (
     super_cuentas,
@@ -12,6 +13,7 @@ from .views_super import (
 )
 
 
+from .limites import limitar
 from .views_admin import select_account, admin_dashboard
 from .views import LoginView, LogoutView, PasswordResetConfirmView
 
@@ -38,6 +40,20 @@ urlpatterns = [
     # CONFIRMAR CORREO
     path("verificar/reenviar/", views.reenviar_verificacion, name="reenviar_verificacion"),
     path("verificar/<str:token>/", views.verificar_correo, name="verificar_correo"),
+
+    # VERIFICACIÓN EN DOS PASOS
+    path("dos-pasos/", views_seguridad.dos_pasos, name="dos_pasos"),
+    path("dos-pasos/activar/", views_seguridad.dos_pasos_activar, name="dos_pasos_activar"),
+    path("dos-pasos/desactivar/", views_seguridad.dos_pasos_desactivar, name="dos_pasos_desactivar"),
+
+    # DATOS PERSONALES
+    path("mis-datos/", views_seguridad.mis_datos, name="mis_datos"),
+    path("eliminar/", views_seguridad.eliminar_mi_cuenta, name="eliminar_mi_cuenta"),
+
+    # EQUIPO Y REGISTRO DE ACTIVIDAD
+    path("admin/equipo/", views_seguridad.equipo, name="equipo"),
+    path("admin/equipo/<uuid:rol_id>/quitar/", views_seguridad.equipo_quitar, name="equipo_quitar"),
+    path("admin/actividad/", views_seguridad.auditoria, name="auditoria"),
 
     # PERFIL API
     path("api/profile/", views.profile_api, name="profile_api"),
@@ -66,12 +82,12 @@ urlpatterns = [
 
     path(
         "password-reset/",
-        auth_views.PasswordResetView.as_view(
+        limitar("recuperar", 5, 60)(auth_views.PasswordResetView.as_view(
             template_name="accounts/password_reset_form.html",
             email_template_name="accounts/password_reset_email.html",
             subject_template_name="accounts/password_reset_subject.txt",
             success_url=reverse_lazy("accounts:password_reset_done"),
-        ),
+        )),
         name="password_reset",
     ),
 

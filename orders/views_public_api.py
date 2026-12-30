@@ -4,6 +4,7 @@ from django.db import transaction
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.http import JsonResponse, HttpResponseBadRequest
+from accounts.limites import limitar
 from events.models import Evento
 from orders.models import SharedPurchaseCode
 from orders.services.checkout import (
@@ -25,6 +26,7 @@ def _leer_json(request):
     return data if isinstance(data, dict) else None
 
 
+@limitar("comprar", 30, 10, json=True)
 def checkout_crear_orden(request):
     """
     Crea una orden de entradas GRATUITAS. Si hay algo que pagar, la rechaza:
@@ -69,7 +71,7 @@ def checkout_crear_orden(request):
     except CompraError as e:
         return JsonResponse({"detail": str(e)}, status=400)
 
-    enviar_confirmacion(request, orden)
+    enviar_confirmacion(orden, request)
     success_url = reverse("orders:public-checkout-success", kwargs={"codigo": orden.codigo})
     return JsonResponse({"order_id": orden.id, "success_url": success_url}, status=201)
 
@@ -97,6 +99,7 @@ def promo_validar(request):
     }
     return JsonResponse(result, status=200 if code else 400)
 
+@limitar("codigo", 20, 10, json=True)
 def validar_promocode(request):
     """
     Valida un código de descuento / cortesía contra el carrito actual.
@@ -138,6 +141,7 @@ def validar_promocode(request):
     })
 
 
+@limitar("codigo", 20, 10, json=True)
 def shared_code_validate(request):
     code = request.POST.get('code', '').strip()
     evento_id = request.POST.get('evento_id')

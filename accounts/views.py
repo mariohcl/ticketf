@@ -8,7 +8,10 @@ from django.views.decorators.http import require_POST
 from django.db.models import Q
 from django.http import JsonResponse
 from .forms import SignupForm, ProfileForm
-from .models import Profile
+from .models import DosPasos, Profile
+from core.red import ip_cliente
+from .auditoria import auditar
+from .limites import agotado, anotar, limitar, olvidar, respuesta_limite
 from .utils import get_current_cuenta, require_role
 from .verificacion import enviar_verificacion, token_corresponde
 from django.contrib.auth import get_user_model
@@ -34,6 +37,27 @@ class LoginView(DjangoLoginView):
     # Mapeamos el input 'email' al name 'username' en el template.
     # Por eso no seteamos authentication_form aquí.
 
+    # Por correo e IP, para que nadie pueda bloquear a otra persona; y por IP sola
+    def _claves(self):
+        ip = ip_cliente(self.request)
+        email = self.request.POST.get("username", "").strip().lower()
+        return [("login", f"{email}|{ip}", 5), ("login-ip", ip, 40)]
+
+    def post(self, request, *args, **kwargs):
+        if any(agotado(nombre, valor, maximo, 15) for nombre, valor, maximo in self._claves()):
+            return respuesta_limite(request)
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        for nombre, valor, _ in self._claves():
+            anotar(nombre, valor, 15)
+        return super().form_invalid(form)
+
+    def form_valid(self, form):
+        nombre, valor, _ = self._claves()[0]
+        olvidar(nombre, valor)
+        return super().form_valid(form)
+
 class LogoutView(DjangoLogoutView):
     pass
 
@@ -44,6 +68,7 @@ class PasswordResetConfirmView(DjangoPasswordResetConfirmView):
         return super().form_valid(form)
 
 
+@limitar("registro", 10, 60)
 def register(request):
     """
     Formulario CREAR CUENTA para usuarios normales.
@@ -118,6 +143,7 @@ def verificar_correo(request, token):
 
 @require_POST
 @login_required
+@limitar("reenviar", 3, 60, por="usuario")
 def reenviar_verificacion(request):
     if request.user.email_verificado or enviar_verificacion(request, request.user):
         messages.success(request, f"Te enviamos un correo a {request.user.email}.")
@@ -176,6 +202,7 @@ def profile_view(request):
         "user_email": request.user.email,
         "tickets": tickets,
         "active_tab": active_tab,
+        "dos_pasos": DosPasos.objects.filter(usuario=request.user, activo=True).exists(),
     }
     return render(request, "accounts/profile.html", context)
 
@@ -249,6 +276,7 @@ def account_plan(request):
         if action == "downgrade" and cuenta.plan == "premium":
             cuenta.plan = "basico"
             cuenta.save()
+            auditar(request, "Cambió el plan", "a Básico")
             messages.success(request, "La cuenta volvió al plan Básico.")
             return redirect("accounts:admin_dashboard")
 
@@ -273,6 +301,7 @@ def account_plan_checkout(request):
     if request.method == "POST":
         cuenta.plan = "premium"
         cuenta.save()
+        auditar(request, "Cambió el plan", "a Premium")
         messages.success(request, f"{cuenta.nombre} ahora es Premium.")
         return redirect("accounts:admin_dashboard")
 

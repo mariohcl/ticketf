@@ -173,7 +173,7 @@ input.touched:invalid, select.touched:invalid, textarea.touched:invalid {
 
 <!-- ========== SCRIPT FORMULARIO ========== -->
 {{ buyer|json_script:"buyer-data" }}
-<script>
+<script nonce="{{ request.csp_nonce }}">
 (() => {
   const $ = id => document.getElementById(id);
   const form = $('checkoutForm');

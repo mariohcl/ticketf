@@ -2,6 +2,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.views.decorators.http import require_POST
 from django.contrib import messages
 from django.db import transaction
+from accounts.auditoria import auditar
 from accounts.utils import get_current_cuenta, require_role
 from .models import Ticket, TicketActionLog
 from django.contrib.auth.decorators import login_required
@@ -26,6 +27,7 @@ def ticket_cancel(request, ticket_id):
     TicketActionLog.objects.create(
         ticket=t, action="anular", performed_by=request.user, reason=request.POST.get("reason", "")
     )
+    auditar(request, "Anuló un ticket", f"ticket #{t.id}, orden #{t.orden_id}")
     messages.success(request, f"Ticket #{t.id} anulado.")
     return redirect("orders:detail", pk=t.orden_id)
 
@@ -57,11 +59,12 @@ def ticket_reissue(request, ticket_id):
         ticket=new_t, action="reemitir", performed_by=request.user, reason=f"Reemplaza al #{old.id}"
     )
 
+    auditar(request, "Reemitió un ticket", f"#{old.id} por #{new_t.id}, orden #{old.orden_id}")
     messages.success(request, f"Creado ticket de reemplazo #{new_t.id} para el #{old.id}.")
     return redirect("orders:detail", pk=old.orden_id)
 
 
-@require_role("superadmin", "admin", "staff")
+@require_role("superadmin", "admin")
 def orders_by_event(request, event_id):
     cuenta = get_current_cuenta(request)
     evento = get_object_or_404(Evento, id=event_id, cuenta=cuenta)

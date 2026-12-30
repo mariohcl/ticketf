@@ -29,3 +29,7 @@ staticfiles/
 
 # Archivos de media (subidos por usuarios)
 media/
+
+
+# Respaldos de la base de datos
+respaldos/

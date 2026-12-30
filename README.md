@@ -206,6 +206,11 @@ Se leen del archivo `.env`. Si el servidor ya define una variable, manda la del 
 | `CSRF_TRUSTED_ORIGINS` | Direcciones con `https://`, separadas por coma | — |
 | `HTTPS` | Obliga a usar HTTPS y cookies seguras | `True` si `DEBUG=False` |
 | `DETRAS_DE_PROXY` | `True` si Nginx o un balanceador recibe el HTTPS | `False` |
+| `SITIO_URL` | Dirección del sitio, para los enlaces de algunos correos | `http://127.0.0.1:8000` |
+| `HSTS_SEGUNDOS` | Tiempo que el navegador recuerda que el sitio es solo HTTPS. Cuando todo funcione, `31536000` | `3600` |
+| `HSTS_SUBDOMINIOS` | Aplica lo anterior a todos los subdominios | `False` |
+| `DOS_PASOS_OBLIGATORIO` | Exige verificación en dos pasos a los administradores | `True` si `DEBUG=False` |
+| `MESES_CONSERVAR_DATOS` | Meses que se guarda el correo del comprador después del evento | `12` |
 | `DB_ENGINE` | `sqlite` o `postgres` | `sqlite` |
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | Conexión a la base de datos | `db.sqlite3` |
 | `EMAIL_HOST` | Servidor de correo. Vacío: se muestran en la consola | — |
@@ -272,6 +277,42 @@ gunicorn core.wsgi:application --bind 127.0.0.1:8000
 ```
 
 Delante va un servidor web, como Nginx, que recibe el HTTPS, define `X-Forwarded-Proto` y entrega las carpetas `staticfiles/` y `media/`: con `DEBUG=False`, Django no las entrega.
+
+### 6.7. Tareas programadas
+
+Se programan con `cron` en el servidor, desde la carpeta del proyecto:
+
+```cron
+*/10 * * * * .venv/bin/python manage.py revisar_ordenes
+0 4 * * *    .venv/bin/python manage.py limpiar_datos
+30 4 * * *   .venv/bin/python manage.py respaldar
+```
+
+* `revisar_ordenes`: entrega las compras pagadas que quedaron pendientes y vence las demás.
+* `limpiar_datos`: borra los datos personales que ya no hacen falta. Con `--simular` solo los cuenta.
+* `respaldar`: guarda la base y las imágenes en `respaldos/`. Hay que copiar esa carpeta a otro lugar.
+
+### 6.8. Restaurar un respaldo
+
+Prueba esto de vez en cuando en una base vacía, no en la de producción:
+
+```bash
+# PostgreSQL
+createdb ticketf_prueba
+pg_restore --no-owner -d ticketf_prueba respaldos/ticketf-FECHA.dump
+
+# SQLite: con el sitio apagado, copiar el respaldo como db.sqlite3
+cp respaldos/ticketf-FECHA.sqlite3 db.sqlite3
+
+# Imágenes
+tar xzf respaldos/ticketf-FECHA-media.tar.gz
+```
+
+### 6.9. Si un administrador pierde el celular
+
+```bash
+python manage.py quitar_dos_pasos correo@ejemplo.cl
+```
 
 ---
 

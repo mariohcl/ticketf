@@ -1,0 +1,4 @@
+Librerías de terceros, copiadas desde npm (solo se quitó la referencia al mapa de depuración):
+- bootstrap 5.3.3 (MIT), chart.js 4.4.9 (MIT), html5-qrcode 2.3.8 (Apache 2.0)
+
+Se sirven desde el sitio para no depender de otros servidores ni ejecutar código que pueda cambiar.

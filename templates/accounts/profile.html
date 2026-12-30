@@ -105,6 +105,23 @@
         <button class="btn btn-primary btn-site">Guardar cambios</button>
     </form>
 
+    <h2 class="sub-title mt-5">Seguridad</h2>
+    {% if dos_pasos %}
+      <p>La verificación en dos pasos está <strong>activa</strong>.</p>
+      <form method="post" action="{% url 'accounts:dos_pasos_desactivar' %}" class="d-flex gap-2" style="max-width:420px;">
+        {% csrf_token %}
+        <input type="password" name="password" class="form-control form-control-sm" placeholder="Tu contraseña" autocomplete="current-password" required>
+        <button class="btn btn-sm btn-outline-danger">Desactivar</button>
+      </form>
+    {% else %}
+      <p>Además de la contraseña, pide un código de tu celular al entrar.</p>
+      <a class="btn btn-sm btn-primary a-site" href="{% url 'accounts:dos_pasos_activar' %}">Activar verificación en dos pasos</a>
+    {% endif %}
+
+    <h2 class="sub-title mt-5">Tus datos</h2>
+    <a class="btn btn-sm btn-outline-secondary a-site" href="{% url 'accounts:mis_datos' %}">Descargar mis datos</a>
+    <a class="btn btn-sm btn-outline-danger a-site" href="{% url 'accounts:eliminar_mi_cuenta' %}">Eliminar mi cuenta</a>
+
   {% endif %}
 
 </div>

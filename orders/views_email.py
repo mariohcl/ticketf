@@ -5,6 +5,7 @@ from django.views.decorators.http import require_POST
 from django.core.mail import EmailMessage
 from xhtml2pdf import pisa
 import io, base64, qrcode
+from accounts.auditoria import auditar
 from accounts.utils import get_current_cuenta, require_role
 from .models import Ticket, Orden
 
@@ -26,7 +27,7 @@ def _render_ticket_pdf_bytes(ticket) -> bytes:
     return out.getvalue()
 
 @require_POST
-@require_role("superadmin", "admin", "staff")   # 👈 protege la vista
+@require_role("superadmin", "admin")   # 👈 protege la vista
 def ticket_email_by_code(request, code):
     cuenta = get_current_cuenta(request)
     ticket = get_object_or_404(Ticket, code=code)
@@ -51,11 +52,13 @@ def ticket_email_by_code(request, code):
     email = EmailMessage(subject, body, to=[to])
     email.attach(filename=f"ticket_{ticket.id}.pdf", content=pdf, mimetype="application/pdf")
     email.send(fail_silently=False)
+    otro = " a otro correo" if to.lower() != ticket.orden.comprador_email.lower() else ""
+    auditar(request, "Envió un ticket" + otro, f"ticket #{ticket.id}")
 
     return JsonResponse({"ok": True, "sent_to": to, "parking": getattr(ticket.tipo, "is_parking", False)})
 
 @require_POST
-@require_role("superadmin","admin","staff")
+@require_role("superadmin", "admin")
 def order_email_all(request, order_id):
     cuenta = get_current_cuenta(request)
     orden = get_object_or_404(Orden, pk=order_id, cuenta=cuenta)
@@ -78,4 +81,6 @@ def order_email_all(request, order_id):
         email.send(fail_silently=False)
         enviados.append(str(t.id))
 
+    otro = " a otro correo" if to.lower() != orden.comprador_email.lower() else ""
+    auditar(request, "Envió los tickets" + otro, f"orden #{orden.id}")
     return JsonResponse({"ok": True, "sent_to": to, "tickets": enviados})

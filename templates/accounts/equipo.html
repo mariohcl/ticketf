@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Equipo de la puerta{% endblock %}
+{% block content %}
+<div class="container container-int">
+<h1>Equipo de la puerta</h1>
+<p>El staff solo puede usar el validador. No ve ventas ni datos de compradores.</p>
+<form method="post" class="row g-2 mb-4">
+  {% csrf_token %}
+  <div class="col-md-4"><input type="text" name="nombre" class="form-control" placeholder="Nombre" maxlength="150" required></div>
+  <div class="col-md-4"><input type="email" name="email" class="form-control" placeholder="Correo" required></div>
+  <div class="col-md-3"><button class="btn btn-primary btn-site">Agregar staff</button></div>
+</form>
+{% if form.errors %}<div class="alert alert-danger">Revisa el nombre y el correo.</div>{% endif %}
+<table class="table">
+  <tr><th>Nombre</th><th>Correo</th><th>Rol</th><th></th></tr>
+  {% for m in miembros %}
+  <tr>
+    <td>{{ m.usuario.first_name }}</td>
+    <td>{{ m.usuario.email }}</td>
+    <td>{{ m.get_rol_display }}</td>
+    <td>
+      {% if m.rol == "staff" %}
+      <form method="post" action="{% url 'accounts:equipo_quitar' m.id %}" data-confirmar="¿Quitar a {{ m.usuario.email }} del equipo?">
+        {% csrf_token %}
+        <button class="btn btn-sm btn-outline-danger">Quitar</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+<a class="btn btn-outline-secondary a-site" href="{% url 'accounts:admin_dashboard' %}">Volver</a>
+</div>
+{% endblock %}

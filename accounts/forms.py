@@ -121,6 +121,11 @@ class SignupForm(forms.Form):
 
 class ProfileForm(forms.ModelForm):
     # Campos extra SOLO para cambiar la contraseña (opcionales)
+    current_password = forms.CharField(
+        label="Contraseña actual (solo si la vas a cambiar)",
+        widget=forms.PasswordInput,
+        required=False,
+    )
     new_password1 = forms.CharField(
         label="Nueva contraseña",
         widget=forms.PasswordInput,
@@ -156,7 +161,9 @@ class ProfileForm(forms.ModelForm):
 
         # Si el usuario quiere cambiar contraseña, deben coincidir
         if p1 or p2:
-            if p1 != p2:
+            if not self.instance.user.check_password(cleaned.get("current_password") or ""):
+                self.add_error("current_password", "La contraseña actual no es correcta.")
+            elif p1 != p2:
                 self.add_error("new_password2", "Las contraseñas no coinciden.")
             else:
                 _validar_clave(self, "new_password1", p1, self.instance.user)

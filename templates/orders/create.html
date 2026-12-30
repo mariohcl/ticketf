@@ -26,7 +26,7 @@
   <button type="submit" class="btn btn-success">Generar tickets</button>
 </form>
 
-<script>
+<script nonce="{{ request.csp_nonce }}">
 document.getElementById('evento').addEventListener('change', async (ev) => {
   const eventoId = ev.target.value;
   const cont = document.getElementById('tipos-container');

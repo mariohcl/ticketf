@@ -204,7 +204,7 @@
   </form>
 </div>
 
-<script>
+<script nonce="{{ request.csp_nonce }}">
 (() => {
   const form = document.getElementById('registerForm');
   const email1 = document.getElementById('email');

@@ -2,6 +2,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django import forms
 from django.contrib import messages
 from django.db.models import ProtectedError
+from accounts.auditoria import auditar
 from accounts.utils import get_current_cuenta, require_role
 from events.models import Evento
 from .models import TipoTicket
@@ -23,30 +24,37 @@ def _evento_del_tenant(request, event_id):
     cuenta = get_current_cuenta(request)
     return get_object_or_404(Evento, pk=event_id, cuenta=cuenta)
 
-@require_role("admin","staff")
+@require_role("superadmin", "admin")
 def type_list(request, event_id):
     evento = _evento_del_tenant(request, event_id)
     return render(request, "tickets/list.html", {"evento": evento, "tipos": evento.tipos.all()})
 
-@require_role("admin","staff")
+@require_role("superadmin", "admin")
 def type_create(request, event_id):
     evento = _evento_del_tenant(request, event_id)
     form = TipoForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         t = form.save(commit=False); t.evento = evento; t.save()
+        auditar(request, "Creó un tipo de ticket", f"#{t.id} {t.nombre}, ${t.precio_venta}")
         return redirect("tickets:list", event_id=evento.id)
     return render(request, "tickets/form.html", {"form": form, "evento": evento, "title": "Crear tipo"})
 
-@require_role("admin","staff")
+@require_role("superadmin", "admin")
 def type_edit(request, event_id, pk):
     evento = _evento_del_tenant(request, event_id)
     obj = get_object_or_404(TipoTicket, pk=pk, evento=evento)
+    antes = obj.precio_venta
     form = TipoForm(request.POST or None, instance=obj)
     if request.method == "POST" and form.is_valid():
-        form.save(); return redirect("tickets:list", event_id=evento.id)
+        form.save()
+        if obj.precio_venta != antes:
+            auditar(request, "Cambió un precio", f"tipo #{obj.id}: de ${antes} a ${obj.precio_venta}")
+        elif form.changed_data:
+            auditar(request, "Editó un tipo de ticket", f"#{obj.id}: {', '.join(form.changed_data)}")
+        return redirect("tickets:list", event_id=evento.id)
     return render(request, "tickets/form.html", {"form": form, "evento": evento, "title": "Editar tipo"})
 
-@require_role("admin","staff")
+@require_role("superadmin", "admin")
 def type_delete(request, event_id, pk):
     evento = _evento_del_tenant(request, event_id)
     obj = get_object_or_404(TipoTicket, pk=pk, evento=evento)
@@ -54,10 +62,13 @@ def type_delete(request, event_id, pk):
         if request.POST.get("accion") == "desactivar":
             obj.activo = False
             obj.save(update_fields=["activo"])
+            auditar(request, "Desactivó un tipo de ticket", f"#{obj.id}")
             messages.success(request, f"«{obj.nombre}» ya no está a la venta.")
             return redirect("tickets:list", event_id=evento.id)
+        numero = obj.id
         try:
             obj.delete()
+            auditar(request, "Eliminó un tipo de ticket", f"#{numero} {obj.nombre}")
         except ProtectedError:
             messages.error(request, "Este tipo de ticket tiene ventas y no se puede eliminar.")
             return redirect("tickets:delete", event_id=evento.id, pk=obj.pk)
@@ -65,7 +76,7 @@ def type_delete(request, event_id, pk):
     return render(request, "tickets/delete_confirm.html", {"obj": obj, "evento": evento})
 
 @require_GET
-@require_role("admin","staff")
+@require_role("superadmin", "admin")
 def tipos_json(request, event_id):
     cuenta = get_current_cuenta(request)
     evento = get_object_or_404(Evento, pk=event_id, cuenta=cuenta)

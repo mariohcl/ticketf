@@ -12,6 +12,8 @@
   <li><a href="{% url 'orders:list' %}">Órdenes y tickets (todos los eventos)</a></li>
   <li><a href="{% url 'tickets:discounts_list' %}">Descuentos</a></li>
   <li><a href="{% url 'orders:validator' %}">Validador (escáner)</a></li>
+  <li><a href="{% url 'accounts:equipo' %}">Equipo de la puerta</a></li>
+  <li><a href="{% url 'accounts:auditoria' %}">Registro de actividad</a></li>
 </ul>
 
 {% if cuenta.plan == "premium" %}

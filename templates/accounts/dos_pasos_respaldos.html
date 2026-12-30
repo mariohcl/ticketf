@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Guarda tus códigos de respaldo{% endblock %}
+{% block content %}
+<div class="container container-int">
+<h1>Guarda tus códigos de respaldo</h1>
+<p>La verificación quedó activa. Estos códigos sirven para entrar si pierdes el celular. Cada uno funciona una vez y <strong>no los volverás a ver</strong>.</p>
+<ul>{% for c in codigos %}<li><code>{{ c }}</code></li>{% endfor %}</ul>
+<a class="btn btn-primary a-site" href="{{ next }}">Ya los guardé</a>
+</div>
+{% endblock %}

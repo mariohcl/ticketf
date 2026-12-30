@@ -27,11 +27,10 @@
 
                 <form method="post"
                     action="{% url 'accounts:eliminar_admin' cuenta.id admin.id %}"
-                    style="display:inline;">
+                    style="display:inline;" data-confirmar="¿Seguro que deseas quitar este admin?">
                     {% csrf_token %}
                     <button type="submit"
-                            class="btn btn-sm btn-outline-danger btn-site"
-                            onclick="return confirm('¿Seguro que deseas quitar este admin?');">
+                            class="btn btn-sm btn-outline-danger btn-site">
                         Eliminar
                     </button>
                 </form>

@@ -141,12 +141,13 @@ def crear_orden_pendiente(*, evento, comprador_email, items, promo_code=None):
     """Crea la orden con sus montos. Todavía no emite tickets."""
     carrito = armar_carrito(evento, items)
 
-    if promo_code:
-        # Si la misma persona vuelve a intentarlo, libera el código que había apartado
-        Orden.objects.filter(
-            evento=evento, comprador_email__iexact=comprador_email,
-            estado="pendiente", usos_codigo__gt=0,
-        ).update(estado="vencida")
+    _revisar_maximo_por_persona(evento, comprador_email, carrito)
+
+    # Si la misma persona vuelve a intentarlo, su intento anterior deja de apartar el código.
+    # Si aun así lo paga, el pago se respeta.
+    Orden.objects.filter(
+        evento=evento, comprador_email__iexact=comprador_email, estado="pendiente"
+    ).update(estado="vencida")
 
     codigo = aplicar_codigo(evento, carrito, promo_code, bloquear=True)
     subtotal = calcular_subtotal(carrito)
@@ -170,6 +171,31 @@ def crear_orden_pendiente(*, evento, comprador_email, items, promo_code=None):
         for c in carrito
     ])
     return orden
+
+
+def esta_autorizado(tx) -> bool:
+    return tx.get("response_code") == 0 and tx.get("status") == "AUTHORIZED"
+
+
+def corresponde(tx, orden) -> bool:
+    """Lo que autorizó Webpay es exactamente lo que se cobró por esta orden."""
+    return tx.get("amount") == orden.total and tx.get("buy_order") == orden.buy_order
+
+
+def datos_de_pago(tx) -> dict:
+    return {
+        "authorization_code": str(tx.get("authorization_code") or "")[:10],
+        "card_last4": str((tx.get("card_detail") or {}).get("card_number") or "")[-4:],
+    }
+
+
+def _revisar_maximo_por_persona(evento, email, carrito):
+    nuevas = sum(c["cantidad"] for c in carrito if not c["tipo"].is_parking)
+    compradas = Ticket.objects.filter(
+        evento=evento, orden__comprador_email__iexact=email, orden__estado="pagada", tipo__is_parking=False,
+    ).exclude(estado="anulado").exclude(orden__medio_pago="manual").count()
+    if compradas + nuevas > evento.max_por_persona:
+        raise CompraError(f"El máximo para este evento es de {evento.max_por_persona} entradas por persona.")
 
 
 def _count_non_parking_tickets(orden):

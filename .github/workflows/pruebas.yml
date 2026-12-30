@@ -1,0 +1,73 @@
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 11 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.11", "3.13"]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ticketf
+          POSTGRES_PASSWORD: ticketf
+          POSTGRES_DB: ticketf
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DEBUG: "True"
+      DB_ENGINE: postgres
+      DB_NAME: ticketf
+      DB_USER: ticketf
+      DB_PASSWORD: ticketf
+      DB_HOST: localhost
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Migraciones al día
+        run: python manage.py makemigrations --check --dry-run
+      - name: Pruebas en PostgreSQL
+        run: python manage.py test
+      - name: Pruebas en SQLite
+        run: python manage.py test
+        env:
+          DB_ENGINE: sqlite
+          DB_NAME: db.sqlite3
+      - name: Configuración de producción
+        run: python manage.py check --deploy --fail-level WARNING
+        env:
+          DEBUG: "False"
+          SECRET_KEY: clave-solo-para-esta-revision-0123456789-abcdefghijklmnopqrstuvwxyz
+          HSTS_SUBDOMINIOS: "True"
+          EMAIL_HOST: localhost
+
+  dependencias:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pip-audit
+      # Excepciones: sin versión corregida que se pueda usar, y en funciones que el proyecto no usa.
+      # pillow (ImageMath) y marshmallow (la librería de Transbank fija su versión).
+      - run: >-
+          pip-audit -r requirements.txt --no-deps
+          --ignore-vuln CVE-2026-137940
+          --ignore-vuln PYSEC-2026-1605

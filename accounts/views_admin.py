@@ -1,7 +1,7 @@
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect
 from django.contrib import messages
-from .utils import cuentas_del_usuario, get_current_cuenta, require_role
+from .utils import cuentas_del_usuario, get_current_cuenta, require_role, tiene_rol
 
 @login_required
 def select_account(request):
@@ -17,8 +17,10 @@ def select_account(request):
     return render(request, "accounts/select_account.html", {"cuentas": cuentas})
 
 
-@login_required
-@require_role("admin", "staff")
+@require_role("superadmin", "admin", "staff")
 def admin_dashboard(request):
+    # El staff trabaja en la puerta: su panel es el validador
+    if not tiene_rol(request, "superadmin", "admin"):
+        return redirect("orders:validator")
     cuenta = get_current_cuenta(request)
     return render(request, "accounts/admin_dashboard.html", {"cuenta": cuenta})

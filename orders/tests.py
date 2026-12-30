@@ -6,6 +6,7 @@ from datetime import timedelta
 from unittest import mock
 
 from django.core import mail
+from django.core.management import call_command
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -470,3 +471,75 @@ class AnaliticaTests(ComprasTestCase):
         filas = list(csv.reader(io.StringIO(crudo)))
         self.assertEqual({len(f) for f in filas}, {8})
         self.assertEqual(filas[1][1], '\'=1+1,"x"\nñ')
+
+
+class RevisarOrdenesTests(ComprasTestCase):
+    def setUp(self):
+        super().setUp()
+        parche = mock.patch("orders.management.commands.revisar_ordenes.wb")
+        self.estado = parche.start().return_value.status
+        self.addCleanup(parche.stop)
+        self.pagar((self.general, 1))
+        Orden.objects.update(created_at=timezone.now() - timedelta(minutes=30))
+        self.orden = Orden.objects.get()
+
+    def revisar(self):
+        call_command("revisar_ordenes", stdout=io.StringIO())
+        self.orden.refresh_from_db()
+        return self.orden.estado, self.orden.tickets.count()
+
+    def test_entrega_lo_pagado_una_vez(self):
+        self.aprobar(self.orden)
+        self.estado.return_value = self.webpay.commit.return_value
+        self.assertEqual(self.revisar(), ("pagada", 1))
+        self.assertEqual(self.revisar(), ("pagada", 1))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(f"http://127.0.0.1:8000/orders/public/checkout/success/{self.orden.codigo}", mail.outbox[0].body)
+
+    def test_vence_lo_que_no_se_pago(self):
+        self.estado.return_value = {"status": "INITIALIZED"}
+        self.assertEqual(self.revisar(), ("vencida", 0))
+
+    def test_sin_respuesta_queda_pendiente(self):
+        self.estado.side_effect = OSError
+        with self.assertLogs("orders.management.commands.revisar_ordenes", "WARNING"):
+            self.assertEqual(self.revisar(), ("pendiente", 0))
+
+    def test_no_toca_las_recientes(self):
+        Orden.objects.update(created_at=timezone.now())
+        self.assertEqual(self.revisar(), ("pendiente", 0))
+
+
+class MaximoPorPersonaTests(ComprasTestCase):
+    def test_suma_todas_sus_compras(self):
+        self.evento.max_por_persona = 4
+        self.evento.save()
+        self.orden_pagada((self.general, 3))
+        self.pagar((self.general, 2), email="COMPRADOR@x.cl")
+        self.assertEqual(Orden.objects.count(), 1)
+        self.pagar((self.general, 1))
+        self.pagar((self.general, 4), email="otra@x.cl")
+        self.assertEqual(Orden.objects.count(), 3)
+
+
+class ConservacionTests(ComprasTestCase):
+    def test_el_enlace_vence_un_mes_despues(self):
+        orden = self.orden_pagada((self.general, 1))
+        for dias, estados in [(29, (200, 200)), (31, (200, 404))]:
+            self.evento.fecha_termino = timezone.localdate() - timedelta(days=dias)
+            self.evento.save()
+            pagina = self.client.get(reverse("orders:public-checkout-success", args=[orden.codigo]))
+            pdf = self.client.get(reverse("orders:public-order-pdf", args=[orden.codigo]))
+            self.assertEqual((pagina.status_code, pdf.status_code), estados)
+            self.assertEqual("comprador@x.cl" in pagina.content.decode(), dias == 29)
+            self.assertIn("no-store", pagina["Cache-Control"])
+
+    def test_limpiar_datos(self):
+        orden = self.orden_pagada((self.general, 1))
+        for dias, simular, queda in [(300, False, True), (400, True, True), (400, False, False)]:
+            self.evento.fecha_termino = timezone.localdate() - timedelta(days=dias)
+            self.evento.save()
+            call_command("limpiar_datos", simular=simular, stdout=io.StringIO())
+            orden.refresh_from_db()
+            self.assertEqual(orden.comprador_email == "comprador@x.cl", queda)
+        self.assertEqual((orden.total, orden.tickets.get().asistente_email), (15000, ""))

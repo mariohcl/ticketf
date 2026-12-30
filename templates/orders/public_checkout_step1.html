@@ -104,7 +104,7 @@
 {% csrf_token %}
 <meta name="csrf-token" content="{{ csrf_token }}">
 
-<script>
+<script nonce="{{ request.csp_nonce }}">
 
   (() => {
   const slug = "{{ event.slug }}";
@@ -234,7 +234,7 @@
 })();
 </script>
 
-<script>
+<script nonce="{{ request.csp_nonce }}">
 function getCookie(name) {
   const value = `; ${document.cookie}`;
   const parts = value.split(`; ${name}=`);
@@ -243,7 +243,7 @@ function getCookie(name) {
 }
 </script>
 
-<script>
+<script nonce="{{ request.csp_nonce }}">
 (() => {
   let promo = null;
   try { promo = JSON.parse(sessionStorage.getItem('checkout_promo') || 'null'); } catch {}

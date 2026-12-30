@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from django.db import models
 from accounts.models import Cuenta
 from events.models import Evento
@@ -58,6 +59,11 @@ class Orden(models.Model):
 
     def __str__(self):
         return f"Orden #{self.id} · {self.evento.nombre}"
+
+    def enlace_vigente(self) -> bool:
+        """El enlace secreto deja de abrir un mes después del evento."""
+        fin = self.evento.fecha_termino or self.evento.fecha_inicio
+        return not fin or timezone.localdate() <= fin + timedelta(days=30)
 
 
 class OrdenItem(models.Model):
