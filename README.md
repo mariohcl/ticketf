@@ -1,518 +1,277 @@
-\# 🎟️ Ticket-F — Sistema de Tickets y Gestión de Eventos
+# 🎟️ Ticket-F — Sistema de Tickets y Gestión de Eventos
 
-
-
-Ticket-F es una plataforma desarrollada en \*\*Django\*\* para la gestión completa de eventos, tickets, cuentas administradoras, checkout público y validación en terreno.
-
-
+Ticket-F es una plataforma desarrollada en **Django** para la gestión completa de eventos, tickets, cuentas administradoras, checkout público y validación en terreno.
 
 Permite:
 
-
-
-\* Administración de cuentas (empresas).
-
-\* Creación y edición de eventos.
-
-\* Tipos de tickets, descuentos, cupones y códigos de cortesía.
-
-\* Flujo completo de compra de tickets (checkout público).
-
-\* Panel de órdenes y detalle de tickets.
-
-\* Validación en terreno.
-
-\* Panel avanzado para superadmin.
-
-
+* Administración de cuentas (empresas).
+* Creación y edición de eventos.
+* Tipos de tickets, descuentos, cupones y códigos de cortesía.
+* Flujo completo de compra de tickets (checkout público).
+* Panel de órdenes y detalle de tickets.
+* Validación en terreno.
+* Panel avanzado para superadmin.
 
 ---
 
+# 🚀 1. Requisitos
 
-
-\# 🚀 1. Requisitos
-
-
-
-\* \*\*Python 3.11\*\* (o compatible)
-
-\* \*\*pip\*\*
-
-\* \*\*virtualenv\*\* (opcional)
-
-\* SQLite (para desarrollo)
-
-\* Postgres (opcional para producción/AWS)
-
-
+* **Python 3.11** o superior
+* **pip**
+* **virtualenv** (opcional)
+* SQLite (para desarrollo)
+* Postgres (opcional para producción/AWS)
 
 ---
 
+# 🗂 2. Estructura del proyecto
 
-
-\# 🗂 2. Estructura del proyecto
-
-
-
-\* `core/` → Configuración Django + settings
-
-\* `accounts/` → Usuarios, cuentas, roles, perfiles
-
-\* `events/` → Eventos
-
-\* `tickets/` → Tipos de ticket, descuentos
-
-\* `orders/` → Órdenes, tickets generados, validación
-
-\* `public/` → Checkout público del flujo comercial
-
-\* `templates/` → Vistas HTML
-
-\* `core/static/` → Archivos estáticos del proyecto
-
-\* `manage.py` → Ejecutable de Django
-
-\* `.env.example` → Variables de entorno base
-
-\* `requirements.txt` → Dependencias del proyecto
-
-
+* `core/` → Configuración Django + settings
+* `accounts/` → Usuarios, cuentas, roles, perfiles
+* `events/` → Eventos
+* `tickets/` → Tipos de ticket, descuentos
+* `orders/` → Órdenes, tickets generados, validación
+* `public/` → Checkout público del flujo comercial
+* `templates/` → Vistas HTML
+* `core/static/` → Archivos estáticos del proyecto
+* `manage.py` → Ejecutable de Django
+* `.env.example` → Variables de entorno base
+* `requirements.txt` → Dependencias del proyecto
 
 ---
 
+# 📦 3. Instalación del proyecto (local)
 
-
-\# 📦 3. Instalación del proyecto (local)
-
-
-
-\## 3.1. Clonar el repositorio
-
-
+## 3.1. Clonar el repositorio
 
 ```bash
-
-git clone https://github.com/TU\_USUARIO/TU\_REPO.git
-
-cd TU\_REPO
-
+git clone https://github.com/mariohcl/ticketf.git
+cd ticketf
 ```
 
-
-
-\*(Reemplazar con tu repositorio real cuando lo subas)\*
-
-
-
 ---
 
-
-
-\## 3.2. Crear entorno virtual
-
-
+## 3.2. Crear entorno virtual
 
 ```bash
-
 python -m venv .venv
-
 ```
 
+### Activar entorno virtual:
 
-
-\### Activar entorno virtual:
-
-
-
-\*\*Windows (PowerShell):\*\*
-
-
+**Windows (PowerShell):**
 
 ```bash
-
-.\\.venv\\Scripts\\Activate.ps1
-
+.\.venv\Scripts\Activate.ps1
 ```
 
-
-
-\*\*Linux / macOS:\*\*
-
-
+**Linux / macOS:**
 
 ```bash
-
 source .venv/bin/activate
-
 ```
-
-
 
 ---
 
-
-
-\## 3.3. Instalar dependencias
-
-
+## 3.3. Instalar dependencias
 
 ```bash
-
 pip install -r requirements.txt
-
 ```
-
-
 
 ---
 
-
-
-\## 3.4. Configurar variables de entorno
-
-
+## 3.4. Configurar variables de entorno
 
 El repositorio incluye:
 
-
-
 ```
-
 .env.example
-
 ```
-
-
 
 Duplicar el archivo como `.env`:
 
+### Windows:
 
+```powershell
+Copy-Item .env.example .env
+```
 
-\### Windows:
-
-
-
-Copiar manualmente `.env.example` → crear `.env`
-
-
-
-\### Linux/Mac:
-
-
+### Linux/Mac:
 
 ```bash
-
 cp .env.example .env
-
 ```
 
-
-
-Configurar al menos:
-
-
+Para trabajar en tu computador no hay que cambiar nada. Estos son los valores básicos:
 
 ```env
-
-SECRET\_KEY=CAMBIAR\_ESTE\_VALOR
-
+SECRET_KEY=CAMBIAR_ESTE_VALOR
 DEBUG=True
+ALLOWED_HOSTS=127.0.0.1,localhost
 
-ALLOWED\_HOSTS=127.0.0.1,localhost
-
-
-
-DB\_ENGINE=sqlite
-
-DB\_NAME=db.sqlite3
-
+DB_ENGINE=sqlite
+DB_NAME=db.sqlite3
 ```
-
-
 
 Para producción (AWS), cambiar a Postgres:
 
-
-
 ```env
-
-DB\_ENGINE=postgres
-
-DB\_NAME=nombre
-
-DB\_USER=usuario
-
-DB\_PASSWORD=contraseña
-
-DB\_HOST=host
-
-DB\_PORT=5432
-
+DB_ENGINE=postgres
+DB_NAME=nombre
+DB_USER=usuario
+DB_PASSWORD=contraseña
+DB_HOST=host
+DB_PORT=5432
 ```
 
-
+Los correos se muestran en la consola mientras no definas `EMAIL_HOST`, y Webpay usa el ambiente de integración (pruebas, sin dinero real).
 
 ---
 
-
-
-\## 3.5. Aplicar migraciones
-
-
+## 3.5. Aplicar migraciones
 
 ```bash
-
 python manage.py migrate
-
 ```
-
-
 
 ---
 
-
-
-\## 3.6. Crear un superusuario
-
-
+## 3.6. Crear un superusuario
 
 ```bash
-
 python manage.py createsuperuser
-
 ```
-
-
 
 ---
 
-
-
-\## 3.7. Ejecutar el servidor
-
-
+## 3.7. Ejecutar el servidor
 
 ```bash
-
 python manage.py runserver
-
 ```
-
-
 
 Abrir:
 
-
-
 ```
-
 http://127.0.0.1:8000/
-
 ```
-
-
 
 ---
 
-
-
-\# 🎨 4. Archivos estáticos y media
-
-
+# 🎨 4. Archivos estáticos y media
 
 En `settings.py` se usa esta configuración:
 
-
-
 ```python
+STATIC_URL = "/static/"
 
-STATIC\_URL = "/static/"
-
-
-
-STATICFILES\_DIRS = \[
-
-&nbsp;   BASE\_DIR / "core" / "static",
-
+STATICFILES_DIRS = [
+    BASE_DIR / "core" / "static",
 ]
 
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
-
-STATIC\_ROOT = BASE\_DIR / "staticfiles"
-
-
-
-MEDIA\_URL = "/media/"
-
-MEDIA\_ROOT = BASE\_DIR / "media"
-
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
 ```
-
-
 
 Para producción:
 
-
-
 ```bash
-
 python manage.py collectstatic --noinput
-
 ```
-
-
 
 ---
 
+# 🛠 5. Variables de entorno usadas por el proyecto
 
+Se leen del archivo `.env`. Si el servidor ya define una variable, manda la del servidor.
 
-\# 🛠 5. Variables de entorno usadas por el proyecto
-
-
-
-\* `SECRET\_KEY`
-
-\* `DEBUG`
-
-\* `ALLOWED\_HOSTS`
-
-\* `DB\_ENGINE`
-
-\* `DB\_NAME`
-
-\* `DB\_USER`
-
-\* `DB\_PASSWORD`
-
-\* `DB\_HOST`
-
-\* `DB\_PORT`
-
-\* Configuración de correo (si se usa email)
-
-
+| Variable | Para qué sirve | Por defecto |
+| --- | --- | --- |
+| `SECRET_KEY` | Clave privada de Django. Obligatoria con `DEBUG=False` | — |
+| `DEBUG` | Modo desarrollo. Nunca en producción | `False` |
+| `ALLOWED_HOSTS` | Dominios del sitio, separados por coma | `127.0.0.1,localhost` |
+| `CSRF_TRUSTED_ORIGINS` | Direcciones con `https://`, separadas por coma | — |
+| `HTTPS` | Obliga a usar HTTPS y cookies seguras | `True` si `DEBUG=False` |
+| `DETRAS_DE_PROXY` | `True` si Nginx o un balanceador recibe el HTTPS | `False` |
+| `DB_ENGINE` | `sqlite` o `postgres` | `sqlite` |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | Conexión a la base de datos | `db.sqlite3` |
+| `EMAIL_HOST` | Servidor de correo. Vacío: se muestran en la consola | — |
+| `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `EMAIL_USE_SSL` | Datos del servidor de correo | puerto `587` con TLS |
+| `DEFAULT_FROM_EMAIL` | Remitente de los correos | `no-reply@ticket-f.local` |
+| `WEBPAY_AMBIENTE` | `integracion` o `produccion` | `integracion` |
+| `WEBPAY_COMMERCE_CODE`, `WEBPAY_API_KEY` | Credenciales del comercio. Obligatorias en producción | las de prueba de Transbank |
 
 ---
 
+# ☁️ 6. Deploy en AWS (resumen)
 
+### 6.1. Crear servidor (Elastic Beanstalk, EC2 o Lightsail)
 
-\# ☁️ 6. Deploy en AWS (resumen)
-
-
-
-\### 6.1. Crear servidor (Elastic Beanstalk, EC2 o Lightsail)
-
-
-
-\### 6.2. Configurar variables de entorno en AWS:
-
-
+### 6.2. Configurar variables de entorno en AWS:
 
 ```
-
-SECRET\_KEY=xxxxx
-
+SECRET_KEY=xxxxx
 DEBUG=False
-
-ALLOWED\_HOSTS=tu-dominio.com
-
-DB\_ENGINE=postgres
-
-DB\_NAME=xxxx
-
-DB\_USER=xxxx
-
-DB\_PASSWORD=xxxx
-
-DB\_HOST=xxxx.rds.amazonaws.com
-
-DB\_PORT=5432
-
+ALLOWED_HOSTS=tu-dominio.com
+CSRF_TRUSTED_ORIGINS=https://tu-dominio.com
+DETRAS_DE_PROXY=True
+DB_ENGINE=postgres
+DB_NAME=xxxx
+DB_USER=xxxx
+DB_PASSWORD=xxxx
+DB_HOST=xxxx.rds.amazonaws.com
+DB_PORT=5432
+EMAIL_HOST=smtp.tu_proveedor.com
+EMAIL_HOST_USER=xxxx
+EMAIL_HOST_PASSWORD=xxxx
 ```
 
-
-
-\### 6.3. Instalar dependencias
-
-
+Para crear una `SECRET_KEY`:
 
 ```bash
+python -c "import secrets; print(secrets.token_urlsafe(50))"
+```
 
+### 6.3. Instalar dependencias
+
+```bash
 pip install -r requirements.txt
-
 ```
 
-
-
-\### 6.4. Migraciones
-
-
+### 6.4. Migraciones
 
 ```bash
-
 python manage.py migrate
-
 ```
 
-
-
-\### 6.5. Recolectar estáticos
-
-
+### 6.5. Recolectar estáticos
 
 ```bash
-
 python manage.py collectstatic --noinput
-
 ```
 
-
-
-\### 6.6. Ejecutar el proyecto con un servidor WSGI
-
-
+### 6.6. Ejecutar el proyecto con un servidor WSGI
 
 Ejemplo:
 
-
-
 ```bash
-
-gunicorn core.wsgi:application --bind 0.0.0.0:8000
-
+gunicorn core.wsgi:application --bind 127.0.0.1:8000
 ```
 
-
+Delante va un servidor web, como Nginx, que recibe el HTTPS, define `X-Forwarded-Proto` y entrega las carpetas `staticfiles/` y `media/`: con `DEBUG=False`, Django no las entrega.
 
 ---
 
+# 📑 7. Notas adicionales
 
-
-\# 📑 7. Notas adicionales
-
-
-
-\* El archivo `.gitignore` incluye exclusiones para `.venv`, `db.sqlite3`, `.env`, caché, media y estáticos compilados.
-
-\* El proyecto está preparado para que se ejecute sin modificaciones en cualquier PC con Python 3.
-
-
+* El archivo `.gitignore` incluye exclusiones para `.venv`, `db.sqlite3`, `.env`, caché, media y estáticos compilados.
+* El proyecto está preparado para que se ejecute sin modificaciones en cualquier PC con Python 3.
 
 ---
 
+# 📄 8. Licencia
 
-
-\# 📄 8. Licencia
-
-
-
-\*(Agregar una licencia si corresponde.)\*
-
-
-
-```}
-
-```
-
-
-
+*(Agregar una licencia si corresponde.)*
