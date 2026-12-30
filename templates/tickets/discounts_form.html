@@ -12,6 +12,7 @@
       {% endif %}
     </h1>
     {% csrf_token %}
+    {% for f in form %}{% for e in f.errors %}<div class="alert alert-danger">{{ f.label }}: {{ e }}</div>{% endfor %}{% endfor %}
     <div class="mb-3">
       <label class="form-label">Nombre del Descuento</label>
       {{ form.nombre }}

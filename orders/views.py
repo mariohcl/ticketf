@@ -3,13 +3,12 @@ from io import BytesIO
 import qrcode
 
 # Django core
-from django import forms
-from django.forms import IntegerField
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import HttpResponse
 from django.contrib.auth.decorators import login_required
 
 # Apps del proyecto
+from core.dinero import pesos
 from accounts.auditoria import auditar
 from accounts.utils import get_current_cuenta, require_role
 from events.models import Evento
@@ -19,54 +18,15 @@ from .models import Orden, Ticket
 from .services.checkout import CompraError, crear_orden_pendiente, finalizar_pago_y_generar_codigo
 from .services.correo import enviar_confirmacion
 from .utils import fecha_o_nada
-from django.http import HttpResponse, Http404
+from django.http import Http404
 from django.template.loader import render_to_string
 from xhtml2pdf import pisa
-import io, base64, qrcode
+import io, base64
 from django.contrib import messages
 
 from django.core.paginator import Paginator
 from django.db.models import Q
 
-
-
-# ---------- FORMULARIO ----------
-class OrderForm(forms.Form):
-    evento = forms.ModelChoiceField(queryset=Evento.objects.none(), label="Evento")
-    tipo = forms.ModelChoiceField(queryset=TipoTicket.objects.none(), label="Tipo de ticket")
-    cantidad = IntegerField(min_value=1, max_value=50, initial=1, label="Cantidad")
-    comprador_email = forms.EmailField(label="Email comprador")
-
-    def __init__(self, cuenta, *args, **kwargs):
-        """
-        - Carga eventos de la cuenta.
-        - Cuando eliges un evento, recarga el formulario (GET) para poblar 'tipo'.
-        """
-        super().__init__(*args, **kwargs)
-
-        # 1) Eventos de la cuenta
-        self.fields["evento"].queryset = Evento.objects.filter(cuenta=cuenta)
-
-        # 2) Al cambiar evento, recargar como GET para poblar 'tipo'
-        self.fields["evento"].widget.attrs.update({
-            "onchange": "this.form.method='get'; this.form.submit();"
-        })
-
-        # 3) Detectar evento seleccionado (desde GET o desde el POST)
-        ev_id = (self.data.get("evento")
-                 or self.initial.get("evento")
-                 or kwargs.get("initial", {}).get("evento"))
-
-        evento_seleccionado = (
-            Evento.objects.filter(pk=ev_id, cuenta=cuenta).first()
-            if ev_id else None
-        )
-
-        # 4) Poblar tipos según evento (o vacío si aún no hay evento)
-        self.fields["tipo"].queryset = (
-            TipoTicket.objects.filter(evento=evento_seleccionado)
-            if evento_seleccionado else TipoTicket.objects.none()
-        )
 
 
 # Tickets de un mismo tipo que se pueden generar de una vez desde el panel
@@ -163,7 +123,7 @@ def order_create(request):
         if request.POST.get("enviar") == "on":
             enviar_confirmacion(orden, request)
 
-        auditar(request, "Regaló cortesías" if cortesia else "Creó una orden en el panel", f"orden #{orden.id}, ${orden.total}")
+        auditar(request, "Regaló cortesías" if cortesia else "Creó una orden en el panel", f"orden #{orden.id}, {pesos(orden.total)}")
         messages.success(request, f"{orden.tickets.count()} tickets generados.")
         return redirect("orders:detail", pk=orden.id)
 
@@ -184,6 +144,7 @@ def order_detail(request, pk):
         "total": total,
         "usados": usados,
         "disponibles": disponibles,
+        "por_enviar": tickets.exclude(estado="anulado").count(),
     }
 
     return render(request, "orders/detail.html", {

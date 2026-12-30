@@ -1,18 +1,18 @@
-{% extends "base.html" %}{% block title %}Tipos de ticket{% endblock %}
+{% extends "base.html" %}{% load dinero %}{% block title %}Tipos de ticket{% endblock %}
 {% block content %}
 
 <div class="container container-int">
 <h1>Tipos de ticket — {{ evento.nombre }}</h1>
 <a class="btn btn-primary mb-3 a-site" href="{% url 'tickets:create' evento.id %}">Crear tipo</a>
 <table class="table">
-<tr><th>Nombre</th><th>Precio</th><th>Política</th><th>Reingreso</th><th>Activo</th><th></th></tr>
+<tr><th>Nombre</th><th>Precio</th><th>Sirve</th><th>Reingreso</th><th>Activo</th><th></th></tr>
 {% for t in tipos %}
 <tr>
   <td>{{ t.nombre }}</td>
-  <td>${{ t.precio }}</td>
-  <td>{{ t.access_policy }}</td>
-  <td>{{ t.reentry_rule }}</td>
-  <td>{{ t.activo }}</td>
+  <td>{{ t.precio|pesos }}</td>
+  <td>{% if t.access_policy == "un_dia" and t.valid_day %}Solo el {{ t.valid_day|date:"d-m-Y" }}{% else %}{{ t.get_access_policy_display }}{% endif %}</td>
+  <td>{{ t.get_reentry_rule_display }}</td>
+  <td>{{ t.activo|yesno:"Sí,No" }}</td>
   <td>
     <a class="btn btn-sm btn-outline-secondary" href="{% url 'tickets:edit' evento.id t.pk %}">Editar</a>
     <a class="btn btn-sm btn-outline-danger" href="{% url 'tickets:delete' evento.id t.pk %}">Eliminar</a>

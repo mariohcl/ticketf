@@ -315,12 +315,22 @@ class DevolucionesTests(ComprasTestCase):
         self.assertEqual((l["bruto"], l["descuentos"], l["devoluciones"], l["comision"], l["neto"]), (45000, 10000, 35000, 0, 0))
         self.assertTrue(self.reservar((self.general, 3)))
 
+    def test_sin_entradas_vigentes_no_ofrece_devolver_ni_enviar(self):
+        url = reverse("orders:detail", args=[self.orden.pk])
+        r = self.client.get(url)
+        self.assertContains(r, "Enviar todos los tickets</button>")
+        self.assertContains(r, reverse("orders:devolver", args=[self.orden.pk]))
+        self.orden.tickets.update(estado="anulado")
+        r = self.client.get(url)
+        self.assertNotContains(r, "Enviar todos los tickets</button>")
+        self.assertNotContains(r, reverse("orders:devolver", args=[self.orden.pk]))
+
     def test_liquidacion_con_comision(self):
         self.devolver(self.tickets[0])
         l = liquidacion(self.evento)
         self.assertEqual((l["devoluciones"], l["comision"], l["neto"]), (11666, 2333, 21001))
         for vista in ("event-financial-report", "event-analytics"):
-            self.assertContains(self.client.get(reverse(f"orders:{vista}", args=[self.evento.id])), "$21001")
+            self.assertContains(self.client.get(reverse(f"orders:{vista}", args=[self.evento.id])), "$21.001")
 
     def test_webpay_dice_que_no(self):
         for caso in ({"side_effect": TransbankError("no")}, {"side_effect": None, "return_value": {"type": "NULLIFIED", "response_code": -98}}):

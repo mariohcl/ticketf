@@ -2,7 +2,6 @@ from django.http import HttpResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from django.template.loader import render_to_string
-from accounts.utils import get_current_cuenta, require_role
 from .models import Ticket
 from xhtml2pdf import pisa
 import io, base64, qrcode

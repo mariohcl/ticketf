@@ -70,7 +70,7 @@
           <form action="{% url 'accounts:logout' %}" method="post" class="d-inline">
             {% csrf_token %}
             <button type="submit" class="btn btn-link p-0 m-0 align-baseline">
-              Logout
+              Cerrar sesión
             </button>
           </form>
 
@@ -87,7 +87,7 @@
       <div class="container py-4">
 
         {% if messages %}
-          <div class="mb-3">
+          <div class="mensajes">
             {% for message in messages %}
               <div class="alert alert-{{ message.tags|default:'info' }} mb-2" role="alert">
                 {{ message }}
@@ -108,7 +108,7 @@
         <div class="block-footer">
           <img src="{% static 'core/img/logo-footer.png' %}" alt="Ticket-F" class="logo-footer">
 
-          <p>Lorem ipsum dolor sit amet consectetur adipisicing elit. Voluptas tempore nihil quia eveniet! Sapiente, ad. Ratione commodi autem similique facere nostrum id est corrupti facilis, debitis, quas exercitationem, quae labore.</p>
+          <p>Ticket-F vende y valida entradas para ferias, seminarios y encuentros. Compra con Webpay, recibe tu código QR y entra desde el celular.</p>
         </div>
 
         <div class="block-footer">
@@ -123,10 +123,11 @@
               </li>
 
               <li><a href="{% url 'orders:public-recuperar' %}">Recuperar mis entradas</a></li>
-              <li><a href="#">Acerca de</a></li>
+              <li><a href="mailto:{{ CORREO_CONTACTO }}">Contacto</a></li>
             </ul>
           </nav>
           
+          {% comment %} Redes: reemplazar cada # por la dirección real y quitar este comentario
           <nav class="social">
             <ul>
               <li><a href="#"><img src="{% static 'core/img/social/instagram.png' %}" alt=""></a></li>
@@ -137,6 +138,7 @@
             </ul>
             <span>Conectémonos</span>
           </nav>
+          {% endcomment %}
         </div>
         
       </section>

@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load dinero %}
 {% block title %}Ticket-F{% endblock %}
 {% block content %}
 <div class="container container-int">
@@ -7,7 +7,7 @@
   {% if reason == "cancelled" %}
     <p>No se hizo ningún cobro. Puedes intentarlo de nuevo cuando quieras.</p>
   {% elif reason == "sold-out" %}
-    <p>Tu pago llegó cuando la reserva ya había vencido y otra persona tomó las últimas entradas. Pedimos a Webpay devolverte el total de ${{ orden.total }}. Si no lo ves en tu tarjeta en unos días, escríbenos con la orden <strong>#{{ orden.id }}</strong>.</p>
+    <p>Tu pago llegó cuando la reserva ya había vencido y otra persona tomó las últimas entradas. Pedimos a Webpay devolverte el total de {{ orden.total|pesos }}. Si no lo ves en tu tarjeta en unos días, escríbenos con la orden <strong>#{{ orden.id }}</strong>.</p>
   {% elif reason == "ticket-cancelled" %}
     <p>Se anuló, se devolvió, se traspasó o el evento ya pasó. Si te la traspasaron, usa el enlace que llegó a tu correo.</p>
   {% elif reason == "link-expired" %}

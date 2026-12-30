@@ -1,32 +1,39 @@
 {% extends "base.html" %}
-{% block title %}Panel Admin{% endblock %}
+{% block title %}Panel{% endblock %}
 {% block content %}
 
 <div class="container container-int">
-    
-<h1>Panel de Administración — {{ cuenta.nombre }}</h1>
-<p class="text-muted">Plan: {{ cuenta.plan|title }} · Estado: {{ cuenta.estado|title }}</p>
-<hr>
-<ul class="admin-list">
-  <li><a href="{% url 'events:list' %}">Eventos</a></li>
-  <li><a href="{% url 'orders:list' %}">Órdenes y tickets (todos los eventos)</a></li>
-  <li><a href="{% url 'tickets:discounts_list' %}">Descuentos</a></li>
-  <li><a href="{% url 'orders:validator' %}">Validador (escáner)</a></li>
-  <li><a href="{% url 'accounts:equipo' %}">Equipo de la puerta</a></li>
-  <li><a href="{% url 'orders:puertas' %}">Puertas</a></li>
-  <li><a href="{% url 'accounts:auditoria' %}">Registro de actividad</a></li>
-</ul>
 
-{% if cuenta.plan == "premium" %}
-  <hr class="my-4">
-  <h2>Reportes Premium</h2>
-  <ul class="admin-list">
-    <li><a href="{% url 'accounts:premium_heatmap' %}">Live Heatmap</a></li>
-    <li><a href="{% url 'accounts:premium_reports' %}">Reportes premium</a></li>
-  </ul>
-{% endif %}
+<h1>{{ cuenta.nombre }}</h1>
+<p>Plan {{ cuenta.get_plan_display }} · Cuenta {{ cuenta.get_estado_display|lower }}</p>
 
-<a class="btn btn-outline-secondary a-site" href="{% url 'accounts:select_account' %}">Cambiar de cuenta</a>
+<div class="panel">
+  <section>
+    <h2>Vender</h2>
+    <a href="{% url 'events:list' %}">Eventos<span>Crear, editar y ver sus ventas</span></a>
+    <a href="{% url 'tickets:discounts_list' %}">Descuentos<span>Códigos y cuántas veces se usan</span></a>
+    <a href="{% url 'orders:create' %}">Crear orden o cortesía<span>Entradas fuera de Webpay</span></a>
+  </section>
+  <section>
+    <h2>Compras</h2>
+    <a href="{% url 'orders:list' %}">Órdenes<span>Buscar, reenviar, anular y devolver</span></a>
+    {% if cuenta.plan == "premium" %}
+    <a href="{% url 'accounts:premium_reports' %}">Reportes Premium<span>Todos tus eventos juntos</span></a>
+    {% endif %}
+  </section>
+  <section>
+    <h2>Puerta</h2>
+    <a href="{% url 'orders:validator' %}">Validador<span>Escanear entradas</span></a>
+    <a href="{% url 'orders:puertas' %}">Puertas<span>Accesos y quién valida en cada uno</span></a>
+    <a href="{% url 'accounts:equipo' %}">Equipo<span>Agregar y quitar staff</span></a>
+  </section>
+  <section>
+    <h2>Cuenta</h2>
+    <a href="{% url 'accounts:auditoria' %}">Registro de actividad<span>Quién hizo qué y cuándo</span></a>
+    <a href="{% url 'accounts:account_plan' %}">Plan<span>Básico o Premium</span></a>
+    <a href="{% url 'accounts:select_account' %}">Cambiar de cuenta<span>Si trabajas en más de una</span></a>
+  </section>
+</div>
 
 </div>
 {% endblock %}

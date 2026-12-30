@@ -26,7 +26,14 @@ class EventoForm(forms.ModelForm):
             "permite_traspaso",
             "codigo_compartido",
         ]
+        labels = {
+            "fecha_inicio": "Fecha de inicio", "fecha_termino": "Fecha de término",
+            "ubicacion": "Lugar", "banner": "Imagen", "descripcion": "Descripción",
+        }
+        help_texts = {"banner": "JPG, PNG o WebP de hasta 5 MB."}
         widgets = {
+            "fecha_inicio": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "fecha_termino": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "descripcion": forms.Textarea(
                 attrs={
                     "rows": 4,

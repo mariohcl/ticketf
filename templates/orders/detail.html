@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block title %}Detalle orden{% endblock %}
+{% extends "base.html" %}{% load dinero %}{% block title %}Detalle orden{% endblock %}
 {% block content %}
 
 
@@ -9,7 +9,7 @@
 {% if orden.creada_por %}<p><b>Creada por:</b> {{ orden.creada_por }}</p>{% endif %}
 <p><b>Correo con los tickets:</b> {{ orden.get_correo_estado_display }}{% if orden.correo_estado == "error" %}. Revisa la dirección y usa "Enviar todos los tickets".{% endif %}</p>
 <p><b>Estado:</b> {{ orden.get_estado_display }}{% if orden.medio_pago %} · {{ orden.get_medio_pago_display }}{% endif %}</p>
-<p><b>Total:</b> ${{ orden.total }}{% if orden.descuento %} (descuento de ${{ orden.descuento }}{% if orden.codigo_descuento %}, código {{ orden.codigo_descuento }}{% endif %}){% endif %}</p>
+<p><b>Total:</b> {{ orden.total|pesos }}{% if orden.descuento %} (descuento de {{ orden.descuento|pesos }}{% if orden.codigo_descuento %}, código {{ orden.codigo_descuento }}{% endif %}){% endif %}</p>
 
 <div class="table-responsive">
 <table class="table align-middle">
@@ -27,6 +27,7 @@
     <tr>
       <td>
         <div><strong>{{ t.code }}</strong></div>
+        {% if t.estado != "anulado" %}
         <img src="{% url 'orders:ticket_qr' t.code %}" width="120" height="120" alt="QR {{ t.code }}"><br>
 
         <!-- Descargar PDF -->
@@ -50,20 +51,21 @@
             <div class="form-text">Este tipo es de <b>estacionamiento</b>, se envía en correo separado.</div>
           {% endif %}
         </form>
+        {% endif %}
       </td>
 
       <td>{{ t.tipo.nombre }}</td>
-      <td>{{ t.estado }}</td>
-      <td>{{ t.used_at|default:"—" }}</td>
+      <td>{{ t.get_estado_display }}</td>
+      <td>{{ t.used_at|date:"d-m-Y H:i"|default:"—" }}</td>
 
       <td>
+        {% if t.estado == "disponible" %}
         <div class="d-flex gap-2 flex-wrap">
           <!-- ANULAR -->
           <form method="post" action="{% url 'orders:ticket-cancel' t.id %}"
                 data-confirmar="¿Anular ticket #{{ t.id }}?">
             {% csrf_token %}
-            <button class="btn btn-sm btn-outline-danger"
-                    {% if t.estado == 'anulado' %}disabled{% endif %}>
+            <button class="btn btn-sm btn-outline-danger">
               Anular
             </button>
           </form>
@@ -77,6 +79,7 @@
             </button>
           </form>
         </div>
+        {% else %}—{% endif %}
       </td>
     </tr>
 
@@ -88,7 +91,7 @@
           <ul class="mb-0 small">
             {% for log in t.action_logs.all %}
               <li>
-                {{ log.created_at|date:"Y-m-d H:i" }} — <strong>{{ log.action }}</strong>
+                {{ log.created_at|date:"d-m-Y H:i" }} — <strong>{{ log.action }}</strong>
                 {% if log.performed_by %} por {{ log.performed_by }}{% endif %}
                 {% if log.reason %} — ({{ log.reason }}){% endif %}
               </li>
@@ -122,12 +125,10 @@
       <li>
         <b>{{ sc.code }}</b> — {{ sc.evento.nombre }}<br>
         Usos: {{ sc.used_count }}/{{ sc.max_uses }}
-        <span class="small text-muted">Creado el {{ sc.created_at|date:"d/m/Y H:i" }}</span>
+        <span class="small text-muted">Creado el {{ sc.created_at|date:"d-m-Y H:i" }}</span>
       </li>
     {% endfor %}
   </ul>
-{% else %}
-  <p class="text-muted">Esta orden no tiene códigos compartidos.</p>
 {% endif %}
 
 <br>
@@ -141,6 +142,7 @@
   <li>Usados: {{ resumen.usados }}</li>
 </ul>
 
+{% if resumen.por_enviar %}
 <form method="post" action="{% url 'orders:order-email-all' orden.id %}" class="mb-3">
   {% csrf_token %}
   <div class="input-group" style="max-width:400px;">
@@ -148,15 +150,16 @@
     <button type="submit" class="btn btn-outline-primary btn-site">Enviar todos los tickets</button>
   </div>
 </form>
+{% endif %}
 
-{% if orden.estado == "pagada" %}
+{% if orden.estado == "pagada" and resumen.disponibles %}
 <h2 class="sub-title">Devolver</h2>
 <form method="post" action="{% url 'orders:devolver' orden.id %}" class="mb-3" style="max-width:480px;"
       data-confirmar="¿Devolver el dinero? Las entradas se anulan y no se puede deshacer.">
   {% csrf_token %}
   <p>Marca las entradas que vas a devolver. Si no marcas ninguna, se devuelven todas las vigentes.</p>
   {% for t in tickets %}{% if t.estado == "disponible" %}
-  <label class="d-block"><input type="checkbox" name="tickets" value="{{ t.id }}"> #{{ t.id }} · {{ t.tipo.nombre }} · ${{ t.precio }}{% if t.asistente_nombre %} · {{ t.asistente_nombre }}{% endif %}</label>
+  <label class="d-block"><input type="checkbox" name="tickets" value="{{ t.id }}"> #{{ t.id }} · {{ t.tipo.nombre }} · {{ t.precio|pesos }}{% if t.asistente_nombre %} · {{ t.asistente_nombre }}{% endif %}</label>
   {% endif %}{% endfor %}
   <input name="motivo" class="form-control my-2" maxlength="255" placeholder="Motivo" aria-label="Motivo" required>
   <button class="btn btn-outline-danger">Devolver</button>
@@ -169,7 +172,7 @@
   <tr><th>Fecha</th><th>Monto</th><th>Motivo</th><th>Estado</th><th></th></tr>
   {% for d in devoluciones %}
   <tr>
-    <td>{{ d.creada_en|date:"d-m-Y H:i" }}</td><td>${{ d.monto }}</td><td>{{ d.motivo }}</td>
+    <td>{{ d.creada_en|date:"d-m-Y H:i" }}</td><td>{{ d.monto|pesos }}</td><td>{{ d.motivo }}</td>
     <td>{{ d.get_estado_display }}<br><small>{{ d.detalle }}</small></td>
     <td>{% if d.estado == "por_revisar" %}
       <form method="post" action="{% url 'orders:devolucion-resolver' d.id %}" class="d-flex gap-2">

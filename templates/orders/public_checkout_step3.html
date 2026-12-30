@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load dinero %}
 {% block title %}Tus datos{% endblock %}
 {% block content %}
 <div class="container container-int">
@@ -14,13 +14,13 @@
     {% for i in items %}
     <tr>
       <td>{{ i.cantidad }} × {{ i.tipo.nombre }}{% if i.etapa %} <small class="text-muted">({{ i.etapa.nombre }})</small>{% endif %}</td>
-      <td class="text-end">${{ i.subtotal }}</td>
+      <td class="text-end">{{ i.subtotal|pesos }}</td>
     </tr>
     {% endfor %}
     {% if orden.descuento %}
-    <tr><td>Descuento</td><td class="text-end">−${{ orden.descuento }}</td></tr>
+    <tr><td>Descuento</td><td class="text-end">−{{ orden.descuento|pesos }}</td></tr>
     {% endif %}
-    <tr><th>Total</th><th class="text-end">${{ orden.total }}</th></tr>
+    <tr><th>Total</th><th class="text-end">{{ orden.total|pesos }}</th></tr>
   </table>
 
   <div class="row g-3">
@@ -56,7 +56,7 @@
 
   <div class="d-flex justify-content-between align-items-center mt-4 border-top pt-3">
     <button class="btn btn-secondary" type="submit" form="cancelar">Cancelar</button>
-    <button id="btn-pagar" class="btn btn-primary btn-site" type="submit">{% if orden.total %}Pagar ${{ orden.total }}{% else %}Confirmar{% endif %}</button>
+    <button id="btn-pagar" class="btn btn-primary btn-site" type="submit">{% if orden.total %}Pagar {{ orden.total|pesos }}{% else %}Confirmar{% endif %}</button>
   </div>
 </form>
 <form method="post" action="{% url 'orders:public-checkout-cancelar' orden.codigo %}" id="cancelar">{% csrf_token %}</form>

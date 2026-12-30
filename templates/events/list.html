@@ -16,8 +16,8 @@
       </small>
     {% endif %}
   </td>
-  <td>{{ e.estado }}</td>
-  <td>{{ e.fecha_inicio }}{% if e.fecha_termino %} — {{ e.fecha_termino }}{% endif %}</td>
+  <td>{{ e.get_estado_display }}</td>
+  <td>{{ e.fecha_inicio|date:"d-m-Y"|default:"Sin fecha" }}{% if e.fecha_termino %} al {{ e.fecha_termino|date:"d-m-Y" }}{% endif %}</td>
   <td>
     <a class="btn btn-sm btn-outline-primary" href="{% url 'tickets:list' e.pk %}">Tipos de ticket</a>
     <a class="btn btn-sm btn-outline-info" href="{% url 'orders:event-analytics' e.id %}">Analítica</a>

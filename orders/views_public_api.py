@@ -2,8 +2,8 @@ import json
 from django.shortcuts import get_object_or_404
 from django.db import transaction
 from django.urls import reverse
-from django.views.decorators.csrf import csrf_exempt
 from django.http import JsonResponse, HttpResponseBadRequest
+from core.dinero import pesos
 from accounts.limites import limitar
 from events.models import Evento
 from orders.models import SharedPurchaseCode
@@ -77,28 +77,6 @@ def checkout_crear_orden(request):
 
 
 
-@csrf_exempt
-def promo_validar(request):
-    """
-    Esqueleto mínimo para el validador de códigos.
-    Hoy no aplica ninguna regla (si envías algo, lo marca válido= True).
-    Ajustaremos aquí cuando conectemos tu modelo de descuentos/cortesías.
-    """
-    try:
-        data = json.loads(request.body.decode("utf-8"))
-    except Exception:
-        data = {}
-
-    code = (data.get("code") or "").strip()
-    result = {
-        "ok": bool(code),
-        "code": code,
-        "discount": 0,
-        "type": "none",
-        "message": "Código aceptado (placeholder)." if code else "Código vacío.",
-    }
-    return JsonResponse(result, status=200 if code else 400)
-
 @limitar("codigo", 20, 10, json=True)
 def validar_promocode(request):
     """
@@ -132,12 +110,11 @@ def validar_promocode(request):
         return JsonResponse({"ok": False, "message": str(e)}, status=400)
 
     descuento = codigo["descuento"]
-    miles = f"{descuento:,}".replace(",", ".")
     return JsonResponse({
         "ok": True,
         "kind": "shared" if codigo.get("shared_code") else "fixed",
         "discount_amount": descuento,
-        "message": f"Código aplicado. Descuento de ${miles}.",
+        "message": f"Código aplicado. Descuento de {pesos(descuento)}.",
     })
 
 

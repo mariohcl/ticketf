@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load dinero %}
 {% load humanize %}
 {% block content %}
 
@@ -29,11 +29,11 @@
         <td>{{ d.nombre }}</td>
         <td>{{ d.evento.nombre }}</td>
         <td>{% if d.tipo_ticket %}{{ d.tipo_ticket.nombre }}{% else %}<em>Todos</em>{% endif %}</td>
-        <td>${{ d.monto_descuento|intcomma }}</td>
+        <td>{{ d.monto_descuento|pesos }}</td>
         <td>{{ d.usos_actuales }}/{{ d.usos_maximos }}</td>
         <td>
-          {% if d.vigente_desde %}{{ d.vigente_desde }}{% else %}-{% endif %} —
-          {% if d.vigente_hasta %}{{ d.vigente_hasta }}{% else %}-{% endif %}
+          {% if d.vigente_desde %}{{ d.vigente_desde|date:"d-m-Y" }}{% else %}-{% endif %} —
+          {% if d.vigente_hasta %}{{ d.vigente_hasta|date:"d-m-Y" }}{% else %}-{% endif %}
         </td>
         <td>{{ d.activo|yesno:"Sí,No" }}</td>
         <td>

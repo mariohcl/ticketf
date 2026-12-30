@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load static %}
+{% extends "base.html" %}{% load dinero l10n %}{% load static %}
 {% block title %}Analítica — {{ evento.nombre }}{% endblock %}
 {% block content %}
 
@@ -16,7 +16,7 @@
     <input type="date" id="hasta" class="form-control form-control-sm">
   </div>
   <button id="btnFiltrar" class="btn btn-sm btn-primary">Filtrar</button>
-  <button id="btnReset" class="btn btn-sm btn-outline-secondary">Reset</button>
+  <button id="btnReset" class="btn btn-sm btn-outline-secondary">Quitar filtro</button>
 </div>
 
 <!-- Tarjetas resumen -->
@@ -61,8 +61,8 @@
 <table class="table">
   <tr><th>Bruto</th><th>Descuentos</th><th>Devoluciones</th><th>Comisión</th><th>Neto</th></tr>
   <tr>
-    <td>${{ dinero.bruto }}</td><td>${{ dinero.descuentos }}</td><td>${{ dinero.devoluciones }}</td>
-    <td>${{ dinero.comision }}</td><td><strong>${{ dinero.neto }}</strong></td>
+    <td>{{ dinero.bruto|pesos }}</td><td>{{ dinero.descuentos|pesos }}</td><td>{{ dinero.devoluciones|pesos }}</td>
+    <td>{{ dinero.comision|pesos }}</td><td><strong>{{ dinero.neto|pesos }}</strong></td>
   </tr>
 </table>
 <table class="table">
@@ -81,8 +81,8 @@
     <div id="asistenciaBar"
          class="progress-bar bg-success"
          role="progressbar"
-         style="width: {{ resumen.asistencia }}%;"
-         aria-valuenow="{{ resumen.asistencia }}"
+         style="width: {{ resumen.asistencia|unlocalize }}%;"
+         aria-valuenow="{{ resumen.asistencia|unlocalize }}"
          aria-valuemin="0"
          aria-valuemax="100">
       {{ resumen.asistencia }}%

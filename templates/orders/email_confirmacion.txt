@@ -1,11 +1,11 @@
-{% autoescape off %}Hola{% if orden.comprador_nombre %} {{ orden.comprador_nombre }}{% endif %},
+{% load dinero %}{% autoescape off %}Hola{% if orden.comprador_nombre %} {{ orden.comprador_nombre }}{% endif %},
 
 Tu compra para {{ orden.evento.nombre }} está lista. Van tus tickets en el PDF adjunto.
 
 Orden #{{ orden.id }}
-{% for i in items %}{{ i.cantidad }} × {{ i.tipo.nombre }}{% if i.etapa %} ({{ i.etapa.nombre }}){% endif %}: ${{ i.subtotal }}
-{% endfor %}{% if orden.descuento %}Descuento: -${{ orden.descuento }}
-{% endif %}Total: ${{ orden.total }}
+{% for i in items %}{{ i.cantidad }} × {{ i.tipo.nombre }}{% if i.etapa %} ({{ i.etapa.nombre }}){% endif %}: {{ i.subtotal|pesos }}
+{% endfor %}{% if orden.descuento %}Descuento: −{{ orden.descuento|pesos }}
+{% endif %}Total: {{ orden.total|pesos }}
 
 Aquí puedes ver los códigos en el celular, poner el nombre de cada asistente o traspasar una entrada:
 {{ enlace }}

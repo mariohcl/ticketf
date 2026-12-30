@@ -1,38 +1,54 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load static dinero %}
 {% block title %}Reportes Premium — {{ cuenta.nombre }}{% endblock %}
 
 {% block content %}
 <div class="container container-int">
-<h1 class="mb-3">Reportes Premium</h1>
-<p class="text-muted mb-4">
-  Accede a reportes avanzados de ventas, asistencia y comportamiento de tus compradores.
-</p>
+<h1>Reportes Premium — {{ cuenta.nombre }}</h1>
 
-<div class="row">
-  <div class="col-md-4">
-    <div class="border rounded-3 p-3 mb-3">
-      <h2 class="h5">Ventas por evento</h2>
-      <p class="text-muted small">Resumen de tickets vendidos por evento y fecha.</p>
-    </div>
-  </div>
-  <div class="col-md-4">
-    <div class="border rounded-3 p-3 mb-3">
-      <h2 class="h5">Curva de ventas</h2>
-      <p class="text-muted small">Evolución diaria de la venta de tickets.</p>
-    </div>
-  </div>
-  <div class="col-md-4">
-    <div class="border rounded-3 p-3 mb-3">
-      <h2 class="h5">Canales de origen</h2>
-      <p class="text-muted small">Simulación de tráfico por canales (email, redes, etc.).</p>
-    </div>
-  </div>
+<h2 class="sub-title mt-4">Ventas por evento</h2>
+<div class="table-responsive">
+<table class="table">
+  <tr><th>Evento</th><th>Entradas</th><th>Bruto</th><th>Devoluciones</th><th>Neto</th><th>Asistencia</th></tr>
+  {% for f in filas %}
+  <tr>
+    <td><a href="{% url 'orders:event-analytics' f.evento.id %}">{{ f.evento.nombre }}</a></td>
+    <td>{{ f.entradas }}</td>
+    <td>{{ f.dinero.bruto|pesos }}</td>
+    <td>{{ f.dinero.devoluciones|pesos }}</td>
+    <td>{{ f.dinero.neto|pesos }}</td>
+    <td>{% if f.asistencia is None %}—{% else %}{{ f.asistencia }}%{% endif %}</td>
+  </tr>
+  {% empty %}
+  <tr><td colspan="6">Todavía no hay eventos publicados.</td></tr>
+  {% endfor %}
+  {% if filas %}
+  <tr><th>Total</th><th>{{ total.entradas }}</th><th>{{ total.bruto|pesos }}</th><th>{{ total.devoluciones|pesos }}</th><th>{{ total.neto|pesos }}</th><th></th></tr>
+  {% endif %}
+</table>
 </div>
 
-<div class="text-center mt-4">
-    <a href="{% url 'accounts:admin_dashboard' %}" class="btn btn-outline-primary a-site">
-        ← Volver al Panel de Administración
-    </a>
+<h2 class="sub-title mt-5">Ventas de los últimos 30 días</h2>
+<p>Lo cobrado cada día, ya con descuentos y sin restar devoluciones.</p>
+<div style="position:relative;height:300px;"><canvas id="chartCurva"></canvas></div>
+
+<a href="{% url 'accounts:admin_dashboard' %}" class="btn btn-outline-secondary mt-4 a-site">Volver al panel</a>
 </div>
-</div>
+
+{{ curva|json_script:"curva-data" }}
+<script src="{% static 'core/vendor/chart.umd.js' %}"></script>
+<script nonce="{{ request.csp_nonce }}">
+(() => {
+  const curva = JSON.parse(document.getElementById('curva-data').textContent);
+  const pesos = n => '$' + Number(n).toLocaleString('es-CL');
+  new Chart(document.getElementById('chartCurva'), {
+    type: 'bar',
+    data: {labels: curva.dias, datasets: [{label: 'Vendido', data: curva.montos, backgroundColor: '#a837ab'}]},
+    options: {
+      maintainAspectRatio: false,
+      plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => pesos(c.raw)}}},
+      scales: {y: {beginAtZero: true, ticks: {callback: pesos}}, x: {grid: {display: false}}},
+    },
+  });
+})();
+</script>
 {% endblock %}

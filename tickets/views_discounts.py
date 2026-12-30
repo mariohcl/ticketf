@@ -1,6 +1,7 @@
 # tickets/views_discounts.py
 from django.shortcuts import render, redirect, get_object_or_404
 from django import forms
+from core.dinero import pesos
 from accounts.auditoria import auditar
 from accounts.utils import get_current_cuenta, require_role
 from events.models import Evento
@@ -16,8 +17,8 @@ class DiscountForm(forms.ModelForm):
             "vigente_desde", "vigente_hasta", "activo",
         ]
         widgets = {
-            "vigente_desde": forms.DateInput(attrs={"type": "date"}),
-            "vigente_hasta": forms.DateInput(attrs={"type": "date"}),
+            "vigente_desde": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "vigente_hasta": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
         }
 
     def __init__(self, *args, **kwargs):
@@ -30,6 +31,14 @@ class DiscountForm(forms.ModelForm):
             self.fields[name].widget.attrs.update({"class": "form-select"})
         # Checkbox
         self.fields["activo"].widget.attrs.update({"class": "form-check-input"})
+
+
+    def clean(self):
+        cleaned = super().clean()
+        tipo, evento = cleaned.get("tipo_ticket"), cleaned.get("evento")
+        if tipo and evento and tipo.evento_id != evento.id:
+            self.add_error("tipo_ticket", "Ese ticket es de otro evento.")
+        return cleaned
 
 
 @require_role("superadmin", "admin")
@@ -55,7 +64,7 @@ def discounts_create(request):
         else:
             d.usos_actuales = 0
             d.save()
-            auditar(request, "Creó un descuento", f"{d.codigo}: ${d.monto_descuento}, {d.usos_maximos} usos")
+            auditar(request, "Creó un descuento", f"{d.codigo}: {pesos(d.monto_descuento)}, {d.usos_maximos} usos")
             return redirect("tickets:discounts_list")
 
     return render(request, "tickets/discounts_form.html", {"cuenta": cuenta, "form": form})

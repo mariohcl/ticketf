@@ -59,8 +59,6 @@ urlpatterns = [
     path("public/recuperar/", views_public.recuperar_entradas, name="public-recuperar"),
     path("public/", views_public.home_public, name="public-home"),
     path('api/promo/validar/', views_public_api.validar_promocode, name='api-promo-validar'),  # <- deja esta
-    # si vas a usar el shared code:
-    # path('api/shared-code/validate', views_public_api.shared_code_validate, name='shared_code_validate'),
     path('api/shared-code/validate/', views_public_api.shared_code_validate, name='shared_code_validate'),
 
     path("ticket/<uuid:code>/pdf/", views.ticket_pdf_by_user, name="ticket_pdf_user"),

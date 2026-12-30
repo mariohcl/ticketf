@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load dinero %}
 {% load static %}
 
 {% block title %}Compra realizada · Ticket-F{% endblock %}
@@ -36,9 +36,9 @@
           </p>
           <p class="mb-1"><strong>Comprador:</strong> {{ orden.comprador_email }}</p>
           {% if orden.descuento %}
-            <p class="mb-1"><strong>Descuento:</strong> ${{ orden.descuento }}</p>
+            <p class="mb-1"><strong>Descuento:</strong> {{ orden.descuento|pesos }}</p>
           {% endif %}
-          <p class="mb-0"><strong>Total:</strong> ${{ orden.total }}</p>
+          <p class="mb-0"><strong>Total:</strong> {{ orden.total|pesos }}</p>
         </div>
       </div>
 

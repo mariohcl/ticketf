@@ -18,6 +18,7 @@ from django.contrib.auth import get_user_model
 from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
 from orders.models import Ticket
+from orders.services.ventas import reporte_cuenta
 from django.urls import reverse
 from django.http import Http404
 from django.shortcuts import render, get_object_or_404, redirect
@@ -236,18 +237,6 @@ def profile_api(request):
 
 
 @login_required
-def profile_tabs(request):
-    return render(request, "accounts/profile_tabs.html")
-
-
-@login_required
-def user_tickets(request):
-    tickets = _tickets_de(request.user)
-    return render(request, "accounts/user_tickets.html", {"tickets": tickets})
-
-
-
-@login_required
 def user_ticket_detail(request, ticket_id):
     ticket = get_object_or_404(Ticket, id=ticket_id)
 
@@ -314,14 +303,13 @@ def account_plan_checkout(request):
 
 @require_role("superadmin", "admin")
 def premium_heatmap(request):
-    cuenta = get_current_cuenta(request)
-    if cuenta.plan != "premium":
-        raise PermissionDenied("Esta sección es solo para cuentas Premium.")
-    return render(request, "accounts/premium_heatmap.html", {"cuenta": cuenta})
+    # Oculto hasta que exista: la pantalla anterior era solo un espacio reservado
+    return redirect("accounts:premium_reports")
+
 
 @require_role("superadmin", "admin")
 def premium_reports(request):
     cuenta = get_current_cuenta(request)
     if cuenta.plan != "premium":
         raise PermissionDenied("Esta sección es solo para cuentas Premium.")
-    return render(request, "accounts/premium_reports.html", {"cuenta": cuenta})
+    return render(request, "accounts/premium_reports.html", {"cuenta": cuenta, **reporte_cuenta(cuenta)})

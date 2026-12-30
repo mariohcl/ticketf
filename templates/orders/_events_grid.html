@@ -1,4 +1,4 @@
-<section class="main-center" id="events">
+{% load static %}<section class="main-center" id="events">
 
 <h2>Eventos disponibles</h2>
 
@@ -11,7 +11,7 @@
         {% if e.banner %}
           <img src="{{ e.banner.url }}" alt="{{ e.nombre }}">
         {% else %}
-          <img src="https://via.placeholder.com/600x300?text={{ e.nombre|urlencode }}" alt="{{ e.nombre }}">
+          <img src="{% static 'core/img/evento.svg' %}" alt="{{ e.nombre }}">
         {% endif %}
 
 

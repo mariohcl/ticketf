@@ -3,6 +3,7 @@ from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from core.dinero import pesos
 from accounts.auditoria import auditar
 from accounts.utils import get_current_cuenta, require_role
 from events.models import Evento
@@ -16,7 +17,7 @@ POR_TANDA = 10
 
 def _avisar_resultado(request, d):
     if d.estado == "hecha":
-        messages.success(request, f"Devolviste ${d.monto}. {d.detalle}")
+        messages.success(request, f"Devolviste {pesos(d.monto)}. {d.detalle}")
     elif d.estado == "fallida":
         messages.error(request, f"Webpay no aceptó la devolución: {d.detalle}. Las entradas siguen vigentes.")
     else:
@@ -40,7 +41,7 @@ def order_devolver(request, pk):
     except DevolucionError as e:
         messages.error(request, str(e))
     else:
-        auditar(request, "Pidió una devolución", f"orden #{orden.id}, ${d.monto}, {d.get_estado_display()}")
+        auditar(request, "Pidió una devolución", f"orden #{orden.id}, {pesos(d.monto)}, {d.get_estado_display()}")
         _avisar_resultado(request, d)
     return redirect("orders:detail", pk=orden.pk)
 
@@ -55,7 +56,7 @@ def devolucion_resolver(request, pk):
     d.save(update_fields=["estado", "detalle"])
     if d.estado == "hecha":
         cerrar(d)
-    auditar(request, "Revisó una devolución", f"orden #{d.orden_id}, ${d.monto}, {d.get_estado_display()}")
+    auditar(request, "Revisó una devolución", f"orden #{d.orden_id}, {pesos(d.monto)}, {d.get_estado_display()}")
     return redirect("orders:detail", pk=d.orden_id)
 
 

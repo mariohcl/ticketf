@@ -45,7 +45,11 @@ def _pedir_a_webpay(devolucion):
             r = wb().refund(orden.webpay_token, devolucion.monto)
             if r.get("type") == "REVERSED" or (r.get("type") == "NULLIFIED" and r.get("response_code") == 0):
                 devolucion.estado = "hecha"
-                devolucion.detalle = f"Webpay {r.get('type')} {r.get('authorization_code') or ''}".strip()
+                # REVERSED: se anuló el mismo cobro. NULLIFIED: es un abono aparte, con su propio código
+                devolucion.detalle = (
+                    "Webpay anuló el cobro" if r.get("type") == "REVERSED"
+                    else f"Webpay abonó el dinero, código {r.get('authorization_code') or 'sin informar'}"
+                )
             else:
                 devolucion.estado = "fallida"
                 devolucion.detalle = f"Webpay respondió {r.get('response_code')}"

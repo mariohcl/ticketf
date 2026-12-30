@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load dinero %}
 {% block content %}
 <div class="container container-int">
   <h1>Comprar tickets — {{ event.nombre }}</h1>
@@ -46,7 +46,7 @@
                   {% endif %}
                   {% if t.estado_venta == "disponible" and t.quedan %}<div class="form-text">Quedan {{ t.quedan }}</div>{% endif %}
                 </td>
-                <td>{% if t.precio_actual %}$ {{ t.precio_actual }}{% else %}Gratis{% endif %}</td>
+                <td>{% if t.precio_actual %}{{ t.precio_actual|pesos }}{% else %}Gratis{% endif %}</td>
                 {% if t.estado_venta == "disponible" %}
                 <td>
                   <div class="input-group" style="max-width:160px;">

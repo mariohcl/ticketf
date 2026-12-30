@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+{% load l10n %}<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
@@ -33,7 +33,7 @@
   <div class="section box">
     <h2>{{ evento.nombre }}</h2>
     {% if evento.fecha_inicio %}
-      <div class="small">Fecha inicio: {{ evento.fecha_inicio }}</div>
+      <div class="small">Fecha inicio: {{ evento.fecha_inicio|date:"d-m-Y"|default:"Sin fecha" }}</div>
     {% endif %}
     {% if evento.ubicacion %}
       <div class="small">Ubicación: {{ evento.ubicacion }}</div>
@@ -59,7 +59,7 @@
         <td colspan="2">
           <!-- Barra KPI de asistencia (sin JS) -->
           <div class="bar">
-            <div class="fill" style="width: {{ resumen.asistencia }}%;"></div>
+            <div class="fill" style="width: {{ resumen.asistencia|unlocalize }}%;"></div>
           </div>
         </td>
       </tr>

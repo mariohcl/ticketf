@@ -27,7 +27,7 @@
       <div>
         <p><b>Orden:</b> {{ ticket.orden_id }}</p>
         <p><b>Comprador:</b> {{ ticket.orden.comprador_email }}</p>
-        <p><b>Estado:</b> {{ ticket.estado }}</p>
+        <p><b>Estado:</b> {{ ticket.get_estado_display }}</p>
         {% if ticket.used_at %}<p><b>Usado:</b> {{ ticket.used_at|date:"d/m/Y H:i" }}</p>{% endif %}
         <p><b>Código:</b> {{ ticket.code }}</p>
       </div>

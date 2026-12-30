@@ -21,8 +21,8 @@
   {% for c in cuentas %}
     <tr>
       <td>{{ c.nombre }}</td>
-      <td>{{ c.plan }}</td>
-      <td>{{ c.estado }}</td>
+      <td>{{ c.get_plan_display }}</td>
+      <td>{{ c.get_estado_display }}</td>
       <td>
 
         {% if c.estado == "activa" %}

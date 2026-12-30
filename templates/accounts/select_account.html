@@ -8,7 +8,7 @@
   <div class="list-group">
     {% for c in cuentas %}
       <label class="list-group-item">
-        <input type="radio" name="cuenta_id" value="{{ c.id }}" required> {{ c.nombre }} ({{ c.plan }})
+        <input type="radio" name="cuenta_id" value="{{ c.id }}" required> {{ c.nombre }} ({{ c.get_plan_display }})
       </label>
     {% empty %}
       <div class="alert alert-warning">Tu usuario no tiene cuentas asignadas.</div>

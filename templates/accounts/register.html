@@ -165,7 +165,7 @@
                  name="acepta_terminos" id="acepta_terminos"
                  {% if form.acepta_terminos.value %}checked{% endif %} required>
           <label class="form-check-label" for="acepta_terminos">
-            Acepto los <a href="/terminos/" target="_blank">Términos y Condiciones</a> y autorizo el tratamiento de mis datos personales según la <a href="/privacidad/" target="_blank">Política de Privacidad</a>.
+            Acepto los <a href="{% url 'public:terms_of_use' %}" target="_blank">Términos y Condiciones</a> y autorizo el tratamiento de mis datos personales según la <a href="{% url 'public:privacy_policy' %}" target="_blank">Política de Privacidad</a>.
           </label>
           <div class="invalid-feedback">Debes aceptar los términos para continuar.</div>
         </div>
@@ -177,7 +177,7 @@
                  name="recibe_novedades" id="recibe_novedades"
                  {% if form.recibe_novedades.value %}checked{% endif %}>
           <label class="form-check-label" for="recibe_novedades">
-            Deseo recibir noticias y beneficios de [NOMBRE-SITIO] y sus eventos asociados.
+            Deseo recibir noticias y beneficios de Ticket-F y sus eventos asociados.
           </label>
         </div>
       </div>

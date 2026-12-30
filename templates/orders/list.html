@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% load dinero %}
 {% block title %}Órdenes{% endblock %}
 
 {% block content %}
@@ -68,8 +68,8 @@
         <td>{{ o.comprador_email }}</td>
         <td>{{ o.tickets.count }}</td>
         <td>{{ o.get_estado_display }}</td>
-        <td>${{ o.total }}</td>
-        <td>{{ o.created_at|date:"Y-m-d H:i" }}</td>
+        <td>{{ o.total|pesos }}</td>
+        <td>{{ o.created_at|date:"d-m-Y H:i" }}</td>
         <td>
           <a href="{% url 'orders:detail' o.id %}" class="a-site">
             Ver

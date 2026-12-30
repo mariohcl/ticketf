@@ -84,7 +84,7 @@ class SignupForm(forms.Form):
         )
     )
     recibe_novedades = forms.BooleanField(
-        label="Deseo recibir noticias y beneficios de [NOMBRE-SITIO] y sus eventos asociados.",
+        label="Deseo recibir noticias y beneficios de Ticket-F y sus eventos asociados.",
         required=False,
     )
 

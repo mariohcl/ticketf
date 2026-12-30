@@ -2,6 +2,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django import forms
 from django.contrib import messages
 from django.db.models import ProtectedError
+from core.dinero import pesos
 from accounts.auditoria import auditar
 from accounts.utils import get_current_cuenta, require_role
 from events.models import Evento
@@ -21,10 +22,24 @@ EtapasFormSet = forms.inlineformset_factory(
 
 
 class TipoForm(forms.ModelForm):
+    precio = forms.IntegerField(label="Precio en pesos", min_value=0, max_value=99_999_999)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial["precio"] = int(self.instance.precio)
+
     class Meta:
         model = TipoTicket
         fields = ["nombre","precio","access_policy","reentry_rule","includes_congress","is_vip","is_free","valid_day","is_parking","activo",
                   "cupo","venta_desde","venta_hasta","min_por_orden","maximo_por_orden"]
+        labels = {
+            "access_policy": "Sirve para", "reentry_rule": "Cuántas veces puede entrar",
+            "includes_congress": "Incluye congreso", "is_vip": "Es VIP", "is_free": "Es gratis",
+            "valid_day": "Día en que sirve", "is_parking": "Es estacionamiento", "activo": "A la venta",
+        }
+        help_texts = {
+            "valid_day": "Solo para tickets de un día. Vacío: cualquier día del evento, a elección de la persona.",
+        }
         widgets = {"venta_desde": FechaHora(), "venta_hasta": FechaHora(), "valid_day": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
 
     def clean(self):
@@ -56,7 +71,7 @@ def type_create(request, event_id):
         t = form.save(commit=False); t.evento = evento; t.save()
         etapas.instance = t
         etapas.save()
-        auditar(request, "Creó un tipo de ticket", f"#{t.id} {t.nombre}, ${t.precio_venta}")
+        auditar(request, "Creó un tipo de ticket", f"#{t.id} {t.nombre}, {pesos(t.precio_venta)}")
         return redirect("tickets:list", event_id=evento.id)
     return render(request, "tickets/form.html", {"form": form, "etapas": etapas, "evento": evento, "title": "Crear tipo"})
 
@@ -73,7 +88,7 @@ def type_edit(request, event_id, pk):
         if etapas.has_changed():
             auditar(request, "Cambió las etapas de precio", f"tipo #{obj.id}")
         if obj.precio_venta != antes:
-            auditar(request, "Cambió un precio", f"tipo #{obj.id}: de ${antes} a ${obj.precio_venta}")
+            auditar(request, "Cambió un precio", f"tipo #{obj.id}: de {pesos(antes)} a {pesos(obj.precio_venta)}")
         elif form.changed_data:
             auditar(request, "Editó un tipo de ticket", f"#{obj.id}: {', '.join(form.changed_data)}")
         return redirect("tickets:list", event_id=evento.id)

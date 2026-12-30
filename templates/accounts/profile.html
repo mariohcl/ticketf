@@ -50,10 +50,10 @@
                 <strong>Código:</strong> {{ t.code }}<br>
                 <strong>Tipo:</strong> {{ t.tipo.nombre }}<br>
                 <strong>Nombre:</strong> {{ t.asistente_nombre|default:"—" }}<br>
-                <strong>Estado:</strong> {{ t.estado }}<br>
+                <strong>Estado:</strong> {{ t.get_estado_display }}<br>
                 <strong>Usado:</strong>
                   {% if t.used_at %}
-                    {{ t.used_at }}
+                    {{ t.used_at|date:"d-m-Y H:i" }}
                   {% else %}
                     —
                   {% endif %}

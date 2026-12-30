@@ -8,7 +8,7 @@ from django.conf import settings
 from django.utils import timezone
 
 
-ESTADO_TICKET = [("disponible","Disponible"), ("quemado","Quemado"), ("anulado", "Anulado")]
+ESTADO_TICKET = [("disponible","Disponible"), ("quemado","Usado"), ("anulado", "Anulado")]
 
 ESTADO_ORDEN = [
     ("pendiente", "Pendiente"),

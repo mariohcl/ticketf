@@ -27,7 +27,7 @@ class CabecerasSeguridadMiddleware:
                 f"script-src 'self' 'nonce-{request.csp_nonce}'",
                 "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
                 "font-src 'self' https://fonts.gstatic.com",
-                "img-src 'self' data: blob: https://via.placeholder.com",
+                "img-src 'self' data: blob:",
                 "media-src 'self' blob:",
                 f"form-action 'self' {WEBPAY}",
                 "object-src 'none'",

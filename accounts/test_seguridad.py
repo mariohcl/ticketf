@@ -262,7 +262,7 @@ class AuditoriaTests(BaseTestCase):
         )
         r = RegistroAuditoria.objects.get(accion="Cambió un precio")
         self.assertEqual((r.usuario, r.cuenta, r.ip), (self.admin, self.cuenta, "127.0.0.1"))
-        self.assertIn("de $15000 a $18000", r.detalle)
+        self.assertIn("de $15.000 a $18.000", r.detalle)
         b"".join(self.client.get(reverse("orders:event-export-csv", args=[self.evento.id])).streaming_content)
         self.assertContains(self.client.get(reverse("accounts:auditoria") + "?todas=1"), "Exportó los asistentes")
         self.client.force_login(self.admin_b)

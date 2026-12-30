@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 from pathlib import Path
 import os
 
+from django.contrib.messages import constants as messages
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
@@ -124,6 +125,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'accounts.context_processors.cuenta_activa',
+                'core.context_processors.sitio',
             ],
         },
     },
@@ -183,7 +185,7 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'es-cl'
 
 TIME_ZONE = "America/Santiago"
 
@@ -196,6 +198,10 @@ AUTH_USER_MODEL = "accounts.User"
 LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "public:home"
 LOGOUT_REDIRECT_URL = "public:home"
+
+
+# Bootstrap llama "danger" a los errores
+MESSAGE_TAGS = {messages.ERROR: "danger"}
 
 
 # Correo: con EMAIL_HOST se envía de verdad; sin él, se muestra en la consola
@@ -220,6 +226,9 @@ SITIO_URL = (os.environ.get("SITIO_URL") or "http://127.0.0.1:8000").rstrip("/")
 
 # Verificación en dos pasos obligatoria para superadmin y admin
 DOS_PASOS_OBLIGATORIO = env_bool("DOS_PASOS_OBLIGATORIO", not DEBUG)
+
+# Correo que se muestra para contacto y para ejercer derechos sobre los datos
+CORREO_CONTACTO = os.environ.get("CORREO_CONTACTO") or "soporte@ticket-f.cl"
 
 # Meses que se guarda el correo de los compradores después del evento
 MESES_CONSERVAR_DATOS = int(os.environ.get("MESES_CONSERVAR_DATOS") or 12)
