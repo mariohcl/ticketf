@@ -1,202 +1,93 @@
-# 🎟️ Ticket-F — Sistema de Tickets y Gestión de Eventos
+# Ticket-F
 
-Ticket-F es una plataforma desarrollada en **Django** para la gestión completa de eventos, tickets, cuentas administradoras, checkout público y validación en terreno.
+Venta de entradas y gestión de eventos en Django. Una productora publica su evento, el público compra con Webpay y recibe sus entradas con código QR, y el equipo las valida en la puerta desde el celular.
 
-Permite:
+Es un proyecto de demostración: no está en producción y Webpay funciona en el ambiente de pruebas de Transbank, sin dinero real.
 
-* Administración de cuentas (empresas).
-* Creación y edición de eventos.
-* Tipos de tickets, descuentos, cupones y códigos de cortesía.
-* Flujo completo de compra de tickets (checkout público).
-* Panel de órdenes y detalle de tickets.
-* Validación en terreno.
-* Panel avanzado para superadmin.
+## Capturas
 
----
+Todos los datos son ficticios.
 
-# 🚀 1. Requisitos
+| Evento | Compra |
+| --- | --- |
+| ![Página pública de un evento](capturas/evento.png) | ![Elección de entradas con código de descuento](capturas/compra.png) |
 
-* **Python 3.11** o superior
-* **pip**
-* **virtualenv** (opcional)
-* SQLite (para desarrollo)
-* Postgres (opcional para producción/AWS)
+| Analítica | Validador |
+| --- | --- |
+| ![Ventas, asistencia y gráficos de un evento](capturas/analitica.png) | <img src="capturas/validador.png" alt="Entrada válida en el celular de la puerta" width="260"> |
 
----
+## Qué hace
 
-# 🗂 2. Estructura del proyecto
+**Venta**
+- Tipos de entrada con cupo, fechas de venta y preventa por fecha o por cantidad.
+- Códigos de descuento, cortesías y estacionamiento con patente.
+- Las entradas quedan apartadas 10 minutos mientras la persona paga con Webpay Plus.
 
-* `core/` → Configuración Django + settings
-* `accounts/` → Usuarios, cuentas, roles, perfiles
-* `events/` → Eventos
-* `tickets/` → Tipos de ticket, descuentos
-* `orders/` → Órdenes, tickets generados, validación
-* `public/` → Checkout público del flujo comercial
-* `templates/` → Vistas HTML
-* `core/static/` → Archivos estáticos del proyecto
-* `manage.py` → Ejecutable de Django
-* `.env.example` → Variables de entorno base
-* `requirements.txt` → Dependencias del proyecto
+**Después de la compra**
+- Entradas en PDF por correo y en una página con su código QR.
+- Cada persona puede poner su nombre, traspasar la entrada o recuperarla con su correo.
 
----
+**Puerta**
+- Validación con la cámara, con lector o a mano, con el resultado a pantalla completa.
+- Accesos por puerta: cada persona del staff valida solo donde le toca.
 
-# 📦 3. Instalación del proyecto (local)
+**Organización**
+- Varias productoras en un mismo sitio, cada una con sus eventos y su equipo.
+- Devoluciones totales o por entrada, y avisos a los asistentes.
+- Analítica, reporte financiero, informe en PDF y lista de asistentes en CSV.
+- Registro de actividad y verificación en dos pasos.
 
-## 3.1. Clonar el repositorio
+## Cómo correrlo
+
+Necesitas Python 3.11 o superior y Git.
+
+**1. Descarga el proyecto y crea el entorno**
 
 ```bash
 git clone https://github.com/mariohcl/ticketf.git
 cd ticketf
-```
-
----
-
-## 3.2. Crear entorno virtual
-
-```bash
 python -m venv .venv
 ```
 
-### Activar entorno virtual:
+**2. Activa el entorno**
 
-**Windows (PowerShell):**
-
-```bash
+```powershell
+# Windows (PowerShell)
 .\.venv\Scripts\Activate.ps1
 ```
 
-**Linux / macOS:**
-
 ```bash
+# Linux o macOS
 source .venv/bin/activate
 ```
 
----
-
-## 3.3. Instalar dependencias
+**3. Instala, configura y carga los datos ficticios**
 
 ```bash
 pip install -r requirements.txt
-```
-
----
-
-## 3.4. Configurar variables de entorno
-
-El repositorio incluye:
-
-```
-.env.example
-```
-
-Duplicar el archivo como `.env`:
-
-### Windows:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-### Linux/Mac:
-
-```bash
-cp .env.example .env
-```
-
-Para trabajar en tu computador no hay que cambiar nada. Estos son los valores básicos:
-
-```env
-SECRET_KEY=CAMBIAR_ESTE_VALOR
-DEBUG=True
-ALLOWED_HOSTS=127.0.0.1,localhost
-
-DB_ENGINE=sqlite
-DB_NAME=db.sqlite3
-```
-
-Para producción (AWS), cambiar a Postgres:
-
-```env
-DB_ENGINE=postgres
-DB_NAME=nombre
-DB_USER=usuario
-DB_PASSWORD=contraseña
-DB_HOST=host
-DB_PORT=5432
-```
-
-Los correos se muestran en la consola mientras no definas `EMAIL_HOST`, y Webpay usa el ambiente de integración (pruebas, sin dinero real).
-
----
-
-## 3.5. Aplicar migraciones
-
-```bash
+python -c "import shutil; shutil.copy('.env.example', '.env')"
 python manage.py migrate
-```
-
----
-
-## 3.6. Crear un superusuario
-
-```bash
-python manage.py createsuperuser
-```
-
----
-
-## 3.7. Cargar datos de prueba (opcional)
-
-Crea una productora, un evento a la venta y usuarios ficticios, y muestra cómo entrar:
-
-```bash
 python manage.py datos_demo
-```
-
----
-
-## 3.8. Ejecutar el servidor
-
-```bash
 python manage.py runserver
 ```
 
-Abrir:
+**4. Pruébalo**
 
-```
-http://127.0.0.1:8000/
-```
+- Comprar: <http://127.0.0.1:8000/orders/public/event/feria-demo/>. El código `DEMO10` descuenta $10.000.
+- Panel: <http://127.0.0.1:8000/accounts/login/>. Entra con `admin@demo.cl`, o con `staff@demo.cl` para la puerta. La clave es `Demo-ticketf-2027`.
+- Pago: usa las [tarjetas de prueba de Transbank](https://www.transbankdevelopers.cl/documentacion/como_empezar#tarjetas-de-prueba).
 
----
+Los correos aparecen en la consola. Para entrar como superadministrador, crea un usuario con `python manage.py createsuperuser`.
 
-# 🎨 4. Archivos estáticos y media
-
-En `settings.py` se usa esta configuración:
-
-```python
-STATIC_URL = "/static/"
-
-STATICFILES_DIRS = [
-    BASE_DIR / "core" / "static",
-]
-
-STATIC_ROOT = BASE_DIR / "staticfiles"
-
-MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
-```
-
-Para producción:
+**Pruebas automáticas**
 
 ```bash
-python manage.py collectstatic --noinput
+python manage.py test
 ```
 
----
+## Variables de entorno
 
-# 🛠 5. Variables de entorno usadas por el proyecto
-
-Se leen del archivo `.env`. Si el servidor ya define una variable, manda la del servidor.
+Se leen del archivo `.env`. Si el servidor ya define una variable, manda la del servidor. Para probar en tu computador no hay que cambiar nada.
 
 | Variable | Para qué sirve | Por defecto |
 | --- | --- | --- |
@@ -220,116 +111,60 @@ Se leen del archivo `.env`. Si el servidor ya define una variable, manda la del 
 | `WEBPAY_AMBIENTE` | `integracion` o `produccion` | `integracion` |
 | `WEBPAY_COMMERCE_CODE`, `WEBPAY_API_KEY` | Credenciales del comercio. Obligatorias en producción | las de prueba de Transbank |
 
----
+## Estructura
 
-# ☁️ 6. Deploy en AWS (resumen)
+| Carpeta | Contenido |
+| --- | --- |
+| `core/` | Configuración, archivos estáticos y utilidades comunes |
+| `accounts/` | Usuarios, productoras, roles y seguridad |
+| `events/` | Eventos |
+| `tickets/` | Tipos de entrada, etapas de precio y descuentos |
+| `orders/` | Compra, pagos, entradas, puerta, devoluciones y reportes |
+| `public/` | Portada y páginas legales |
+| `templates/` | Plantillas HTML |
 
-### 6.1. Crear servidor (Elastic Beanstalk, EC2 o Lightsail)
+## Publicarlo en un servidor
 
-### 6.2. Configurar variables de entorno en AWS:
+1. Define las variables de producción que están comentadas en `.env.example`: `DEBUG=False`, una `SECRET_KEY` propia, tu dominio, PostgreSQL y el servidor de correo.
+2. Prepara el sitio y revisa la configuración:
 
-```
-SECRET_KEY=xxxxx
-DEBUG=False
-ALLOWED_HOSTS=tu-dominio.com
-CSRF_TRUSTED_ORIGINS=https://tu-dominio.com
-DETRAS_DE_PROXY=True
-DB_ENGINE=postgres
-DB_NAME=xxxx
-DB_USER=xxxx
-DB_PASSWORD=xxxx
-DB_HOST=xxxx.rds.amazonaws.com
-DB_PORT=5432
-EMAIL_HOST=smtp.tu_proveedor.com
-EMAIL_HOST_USER=xxxx
-EMAIL_HOST_PASSWORD=xxxx
-```
+   ```bash
+   python manage.py migrate
+   python manage.py collectstatic --noinput
+   python manage.py check --deploy
+   gunicorn core.wsgi:application --bind 127.0.0.1:8000
+   ```
 
-Para crear una `SECRET_KEY`:
+3. Pon delante un servidor web, como Nginx, que reciba el HTTPS, defina `X-Forwarded-Proto` y entregue las carpetas `staticfiles/` y `media/`.
+4. Programa estas tareas con `cron`, desde la carpeta del proyecto:
 
-```bash
-python -c "import secrets; print(secrets.token_urlsafe(50))"
-```
+   ```cron
+   */10 * * * * .venv/bin/python manage.py revisar_ordenes
+   0 4 * * *    .venv/bin/python manage.py limpiar_datos
+   30 4 * * *   .venv/bin/python manage.py respaldar
+   ```
 
-### 6.3. Instalar dependencias
+| Comando | Para qué sirve |
+| --- | --- |
+| `revisar_ordenes` | Entrega las compras pagadas que quedaron pendientes, vence las demás y reintenta los correos |
+| `limpiar_datos` | Borra los datos personales que ya no hacen falta. Con `--simular` solo los cuenta |
+| `respaldar` | Guarda la base y las imágenes en `respaldos/`. Copia esa carpeta a otro lugar |
+| `quitar_dos_pasos correo@ejemplo.cl` | Ayuda a un administrador que perdió su celular |
 
-```bash
-pip install -r requirements.txt
-```
-
-### 6.4. Migraciones
-
-```bash
-python manage.py migrate
-```
-
-### 6.5. Recolectar estáticos
-
-```bash
-python manage.py collectstatic --noinput
-```
-
-### 6.6. Ejecutar el proyecto con un servidor WSGI
-
-Ejemplo:
-
-```bash
-gunicorn core.wsgi:application --bind 127.0.0.1:8000
-```
-
-Delante va un servidor web, como Nginx, que recibe el HTTPS, define `X-Forwarded-Proto` y entrega las carpetas `staticfiles/` y `media/`: con `DEBUG=False`, Django no las entrega.
-
-### 6.7. Tareas programadas
-
-Se programan con `cron` en el servidor, desde la carpeta del proyecto:
-
-```cron
-*/10 * * * * .venv/bin/python manage.py revisar_ordenes
-0 4 * * *    .venv/bin/python manage.py limpiar_datos
-30 4 * * *   .venv/bin/python manage.py respaldar
-```
-
-* `revisar_ordenes`: entrega las compras pagadas que quedaron pendientes, vence las demás y reintenta los correos que fallaron.
-* `limpiar_datos`: borra los datos personales que ya no hacen falta. Con `--simular` solo los cuenta.
-* `respaldar`: guarda la base y las imágenes en `respaldos/`. Hay que copiar esa carpeta a otro lugar.
-
-### 6.8. Restaurar un respaldo
-
-Prueba esto de vez en cuando en una base vacía, no en la de producción:
+Para restaurar un respaldo, prueba primero en una base vacía:
 
 ```bash
 # PostgreSQL
 createdb ticketf_prueba
 pg_restore --no-owner -d ticketf_prueba respaldos/ticketf-FECHA.dump
 
-# SQLite: con el sitio apagado, copiar el respaldo como db.sqlite3
+# SQLite, con el sitio apagado
 cp respaldos/ticketf-FECHA.sqlite3 db.sqlite3
 
 # Imágenes
 tar xzf respaldos/ticketf-FECHA-media.tar.gz
 ```
 
-### 6.9. Si un administrador pierde el celular
-
-```bash
-python manage.py quitar_dos_pasos correo@ejemplo.cl
-```
-
----
-
-# 📑 7. Notas adicionales
-
-* El archivo `.gitignore` incluye exclusiones para `.venv`, `db.sqlite3`, `.env`, caché, media y estáticos compilados.
-* El proyecto está preparado para que se ejecute sin modificaciones en cualquier PC con Python 3.
-
----
-
-# 👥 8. Autores
+## Autores
 
 Proyecto de tesis de Mario Hernández y Johan Rivera.
-
----
-
-# 📄 9. Licencia
-
-*(Agregar una licencia si corresponde.)*

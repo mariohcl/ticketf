@@ -6,7 +6,7 @@
 <h1>{{ evento.nombre }} — Analítica</h1>
 
 <!-- Filtros de fecha -->
-<div class="d-flex gap-2 mb-3 align-items-end">
+<div class="d-flex flex-wrap gap-2 mb-3 align-items-end">
   <div>
     <label>Desde</label>
     <input type="date" id="desde" class="form-control form-control-sm">
@@ -234,7 +234,7 @@ function renderCharts(data) {
     const bar = document.getElementById('asistenciaBar');
     bar.style.width = asistencia + '%';
     bar.setAttribute('aria-valuenow', asistencia);
-    bar.textContent = asistencia.toFixed(1) + '%';
+    bar.textContent = asistencia.toLocaleString('es-CL', {maximumFractionDigits: 2}) + '%';
 
     // (Opcional) cambia el color según umbrales
     bar.classList.remove('bg-success','bg-warning','bg-danger');
@@ -252,7 +252,7 @@ function renderCharts(data) {
   cards[0].textContent = data.resumen.emitidos;
   cards[1].textContent = data.resumen.validados;
   cards[2].textContent = data.resumen.anulados;
-  cards[3].textContent = data.resumen.asistencia + '%';
+  cards[3].textContent = asistencia.toLocaleString('es-CL', {maximumFractionDigits: 2}) + '%';
 }
 
 // inicialización con datos del servidor

@@ -402,7 +402,7 @@ select{
    Página: Checkout Success
 -------------------------- */
 .checkout-success-custom{
-    padding: 50px 0 100px;
+    padding: 50px 16px 100px;
 }
 .checkout-success {
     max-width: 1100px;
@@ -492,6 +492,7 @@ select{
 #id_ubicacion, 
 #id_descripcion,
 .form-general input[type="number"],
+.form-general input[type="date"],
 .form-general input[type="datetime-local"],
 input[type="text"],
 input[type="password"]{
@@ -689,4 +690,11 @@ input[type="password"]{
   .mensajes{width:90%;}
   /* Las tablas anchas se desplazan dentro de su lugar */
   .container-int > .table{display:block;overflow-x:auto;}
+}
+
+/* Analítica en celular: gráficos a lo ancho y botones en varias filas */
+@media (max-width: 767px){
+  .chart-box{width: 100%;}
+  .chart-box-divi{height: 30px;}
+  .chart-box-btns{flex-wrap: wrap;}
 }
