@@ -47,8 +47,8 @@ def type_delete(request, event_id, pk):
     return render(request, "tickets/delete_confirm.html", {"obj": obj, "evento": evento})
 
 @require_GET
+@require_role("admin","staff")
 def tipos_json(request, event_id):
-    from accounts.utils import get_current_cuenta
     cuenta = get_current_cuenta(request)
     evento = get_object_or_404(Evento, pk=event_id, cuenta=cuenta)
     data = [{"id": t.id, "nombre": t.nombre} for t in evento.tipos.filter(activo=True)]

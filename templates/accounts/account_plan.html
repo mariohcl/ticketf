@@ -22,7 +22,8 @@
         <li>Validación de tickets en puerta</li>
       </ul>
 
-      {% if cuenta.plan == "premium" %}
+      {% if not user.is_superuser %}
+      {% elif cuenta.plan == "premium" %}
         <form method="post">
           {% csrf_token %}
           <input type="hidden" name="action" value="downgrade">
@@ -58,7 +59,9 @@
         <li>Soporte prioritario</li>
       </ul>
 
-      {% if cuenta.plan == "basico" %}
+      {% if not user.is_superuser %}
+        <p class="text-muted mb-0">Este plan lo activa el equipo de Ticket-F.</p>
+      {% elif cuenta.plan == "basico" %}
         <form method="post">
           {% csrf_token %}
           <input type="hidden" name="action" value="upgrade">

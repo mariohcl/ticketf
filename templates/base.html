@@ -51,7 +51,7 @@
             </span>
 
           {# ---------- ADMIN (staff, pero NO superuser) ---------- #}
-          {% elif user.is_staff %}
+          {% elif es_equipo %}
             {% with rol_obj=user.usuariorol_set.all.0 %}
               <a href="{% url 'accounts:admin_dashboard' %}">Panel</a>
               <a href="{% url 'orders:list' %}">Órdenes</a>
@@ -116,13 +116,9 @@
           <nav>
             <ul>
               <li>
-                {% if user.is_authenticated and user.is_staff and not user.is_superuser and cuenta_activa and not hide_plan_cta %}
+                {% if user.is_authenticated and es_equipo and not user.is_superuser and cuenta_activa and not hide_plan_cta %}
                   <a href="{% url 'accounts:account_plan' %}" class="btn btn-sm btn-outline-primary mb-3">
-                    {% if cuenta_activa.plan == "premium" %}
-                      Gestionar mi plan
-                    {% else %}
-                      Mejora tu plan a Premium
-                    {% endif %}
+                    Ver mi plan
                   </a>
                 {% endif %}
               </li>

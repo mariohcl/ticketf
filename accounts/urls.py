@@ -13,10 +13,11 @@ from .views_super import (
 
 
 from .views_admin import select_account, admin_dashboard
-from .views import LoginView, LogoutView, RegisterView
+from .views import LoginView, LogoutView, PasswordResetConfirmView
 
 from django.urls import path, reverse_lazy
 from django.contrib.auth import views as auth_views
+from django.views.generic import RedirectView
 
 
 
@@ -26,13 +27,17 @@ urlpatterns = [
     # LOGIN / LOGOUT / REGISTER
     path("login/", LoginView.as_view(), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),
-    path("register/", RegisterView.as_view(), name="register"),
+    path("register/", RedirectView.as_view(pattern_name="accounts:register_normal", query_string=True), name="register"),
 
     # REGISTRO NORMAL (CREAR CUENTA)
     path("registro/", views.register, name="register_normal"),
 
     # PERFIL CON TABS
     path("perfil/", views.profile_view, name="profile"),
+
+    # CONFIRMAR CORREO
+    path("verificar/reenviar/", views.reenviar_verificacion, name="reenviar_verificacion"),
+    path("verificar/<str:token>/", views.verificar_correo, name="verificar_correo"),
 
     # PERFIL API
     path("api/profile/", views.profile_api, name="profile_api"),
@@ -82,7 +87,7 @@ urlpatterns = [
     # 3) Vista a la que llega el usuario desde el enlace del email
     path(
         "reset/<uidb64>/<token>/",
-        auth_views.PasswordResetConfirmView.as_view(
+        PasswordResetConfirmView.as_view(
             template_name="accounts/password_reset_confirm.html",
             success_url=reverse_lazy("accounts:password_reset_complete"),
         ),

@@ -172,13 +172,14 @@ input.touched:invalid, select.touched:invalid, textarea.touched:invalid {
 </style>
 
 <!-- ========== SCRIPT FORMULARIO ========== -->
+{{ buyer|json_script:"buyer-data" }}
 <script>
 (() => {
   const $ = id => document.getElementById(id);
   const form = $('checkoutForm');
   const pagar = $('btn-pagar');
   const money = n => (n||0).toLocaleString('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0});
-  const BUYER_FROM_SERVER = {{ buyer_json|default:"null"|safe }};
+  const BUYER_FROM_SERVER = JSON.parse($('buyer-data').textContent);
 
   // === Validador de RUT chileno (módulo 11) ===
   function validarRutChileno(rutRaw) {
@@ -500,23 +501,27 @@ input.touched:invalid, select.touched:invalid, textarea.touched:invalid {
     sessionStorage.setItem('checkout_payload', JSON.stringify(merged));
     sessionStorage.setItem('checkout_buyer', JSON.stringify(buyer));
 
-    // 4) Enviar TODO al servidor por POST (no con window.location.href)
-    //    Creamos inputs ocultos con JSON
-        // 4) Enviar el correo al servidor por POST a public_checkout_pay
+    // 4) Enviar al servidor por POST a public_checkout_pay
     form.method = 'post';
     form.action = "{% url 'orders:public-checkout-pay' event.slug %}";
 
-    // Creamos (o reutilizamos) un input oculto llamado "email"
-    let emailHidden = document.querySelector('input[name="email"]');
-    if (!emailHidden) {
-      emailHidden = document.createElement('input');
-      emailHidden.type = 'hidden';
-      emailHidden.name = 'email';
-      form.appendChild(emailHidden);
-    }
-
-    // Usamos el mismo valor del campo visible #email
-    emailHidden.value = document.getElementById('email').value;
+    // El servidor recibe qué se eligió, nunca cuánto cuesta: eso lo calcula él
+    const promo = JSON.parse(sessionStorage.getItem('checkout_promo') || 'null');
+    const enviar = {
+      email: document.getElementById('email').value,
+      items: JSON.stringify(prev.items || []),
+      promo_code: (promo && promo.code) || '',
+    };
+    Object.entries(enviar).forEach(([name, value]) => {
+      let oculto = form.querySelector(`input[type="hidden"][name="${name}"]`);
+      if (!oculto) {
+        oculto = document.createElement('input');
+        oculto.type = 'hidden';
+        oculto.name = name;
+        form.appendChild(oculto);
+      }
+      oculto.value = value;
+    });
 
     form.submit();
 

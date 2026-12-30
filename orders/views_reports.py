@@ -9,11 +9,10 @@ from xhtml2pdf import pisa
 
 from accounts.utils import get_current_cuenta, require_role
 from events.models import Evento
-from .models import Ticket
+from .models import Orden, Ticket
 
-from django.db.models import Sum, F
+from django.db.models import Sum
 from django.shortcuts import get_object_or_404, render
-from django.contrib.auth.decorators import login_required
 
 
 @require_role("superadmin", "admin", "staff")
@@ -76,16 +75,17 @@ def event_report_pdf(request, event_id):
     return resp
 
 
-@login_required
+@require_role("superadmin", "admin", "staff")
 def event_financial_report(request, event_id):
     """
     Reporte financiero por evento:
     - Total $ por tipo de ticket
     - Total $ estacionamiento vs otros
-    - Totales brutos (sin considerar descuentos explícitos)
+    - Totales brutos, descuentos y neto, con los precios que se cobraron
     - Cantidades de tickets y porcentajes
     """
-    evento = get_object_or_404(Evento, id=event_id)
+    cuenta = get_current_cuenta(request)
+    evento = get_object_or_404(Evento, id=event_id, cuenta=cuenta)
 
     # Tickets del evento, excluyendo anulados
     tickets = (
@@ -97,11 +97,11 @@ def event_financial_report(request, event_id):
 
     # Totales de monto
     total_bruto = tickets.aggregate(
-        total=Sum(F("tipo__precio"))
+        total=Sum("precio")
     )["total"] or 0
 
     total_parking = tickets.filter(tipo__is_parking=True).aggregate(
-        total=Sum(F("tipo__precio"))
+        total=Sum("precio")
     )["total"] or 0
 
     total_no_parking = total_bruto - total_parking
@@ -124,17 +124,18 @@ def event_financial_report(request, event_id):
 
     # Totales por tipo de ticket (incluye precio unitario)
     totales_por_tipo = (
-        tickets.values("tipo__nombre", "tipo__is_parking")
+        tickets.values("tipo__nombre", "tipo__is_parking", "precio")
         .annotate(
             cantidad=Count("id"),
-            monto=Sum(F("tipo__precio")),
-            precio=F("tipo__precio"),
+            monto=Sum("precio"),
         )
-        .order_by("tipo__nombre")
+        .order_by("tipo__nombre", "precio")
     )
 
-    # Por ahora no tenemos montos de descuento guardados en Orden
-    descuentos_totales = 0
+    # Descuentos de las órdenes que siguen teniendo tickets vigentes
+    descuentos_totales = Orden.objects.filter(
+        id__in=tickets.values("orden_id")
+    ).aggregate(total=Sum("descuento"))["total"] or 0
     total_neto = total_bruto - descuentos_totales
 
     contexto = {

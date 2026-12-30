@@ -5,6 +5,8 @@
 <div class="container container-int">
 <h1>Orden #{{ orden.id }} — {{ orden.evento.nombre }}</h1>
 <p><b>Comprador:</b> {{ orden.comprador_email }}</p>
+<p><b>Estado:</b> {{ orden.get_estado_display }}{% if orden.medio_pago %} · {{ orden.get_medio_pago_display }}{% endif %}</p>
+<p><b>Total:</b> ${{ orden.total }}{% if orden.descuento %} (descuento de ${{ orden.descuento }}{% if orden.codigo_descuento %}, código {{ orden.codigo_descuento }}{% endif %}){% endif %}</p>
 
 {# Mensajes flash (por si usas django.contrib.messages) #}
 {% if messages %}

@@ -25,7 +25,7 @@
       <td>{{ c.estado }}</td>
       <td>
 
-        {% if c.estado == "activo" %}
+        {% if c.estado == "activa" %}
           <a class="btn btn-outline-danger btn-sm a-site"
             href="{% url 'accounts:super_eliminar_cuenta' c.id %}">
             Desactivar

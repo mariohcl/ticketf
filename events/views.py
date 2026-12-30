@@ -14,6 +14,7 @@ class EventoForm(forms.ModelForm):
             "ubicacion",
             "banner",      
             "descripcion",
+            "codigo_compartido",
         ]
         widgets = {
             "descripcion": forms.Textarea(

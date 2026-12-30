@@ -5,7 +5,7 @@
 <div class="container container-int">
   <h1>Reporte financiero — {{ evento.nombre }}</h1>
   <p class="text-muted">
-    Resumen económico de tickets emitidos (sin considerar descuentos explícitos por ahora).
+    Resumen económico de tickets vigentes, con los precios al momento de la compra.
   </p>
 
   <!-- KPIs principales -->
@@ -64,7 +64,7 @@
         <div class="card-body">
           <h6 class="card-title">Descuentos</h6>
           <h3>${{ descuentos_totales|floatformat:0 }}</h3>
-          <small class="text-muted">A implementar cuando tengamos montos de descuento</small>
+          <small class="text-muted">Aplicados al momento de la compra</small>
         </div>
       </div>
     </div>
@@ -77,7 +77,7 @@
       <div class="alert alert-success">
         <strong>Total neto estimado:</strong>
         <span class="float-end">${{ total_neto|floatformat:0 }}</span><br>
-        <small class="text-muted">Total bruto - descuentos (por ahora 0)</small>
+        <small class="text-muted">Total bruto - descuentos</small>
       </div>
     </div>
   </div>

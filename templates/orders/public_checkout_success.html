@@ -16,7 +16,7 @@
       ¡Tu compra fue realizada con éxito!
     </h1>
     <p class="checkout-success-subtitle">
-      Hemos enviado el detalle de tus tickets al correo <strong>{{ orden.comprador_email }}</strong>.
+      Enviamos el enlace para ver tus tickets a <strong>{{ orden.comprador_email }}</strong>. Guarda también esta página.
     </p>
   </div>
 
@@ -34,7 +34,11 @@
             <strong>Evento:</strong> {{ orden.evento.nombre }} 
             <span class="text-muted">({{ orden.evento.slug }})</span>
           </p>
-          <p class="mb-0"><strong>Comprador:</strong> {{ orden.comprador_email }}</p>
+          <p class="mb-1"><strong>Comprador:</strong> {{ orden.comprador_email }}</p>
+          {% if orden.descuento %}
+            <p class="mb-1"><strong>Descuento:</strong> ${{ orden.descuento }}</p>
+          {% endif %}
+          <p class="mb-0"><strong>Total:</strong> ${{ orden.total }}</p>
         </div>
       </div>
 
@@ -98,7 +102,7 @@
           </div>
 
           <div class="d-grid gap-2 mb-3">
-            <a href="{% url 'orders:public-order-pdf' orden.id %}" class="btn btn-primary btn-lg">
+            <a href="{% url 'orders:public-order-pdf' orden.codigo %}" class="btn btn-primary btn-lg">
               Descargar tickets en PDF
             </a>
             <a href="{% url 'orders:public-event' orden.evento.slug %}" class="btn btn-outline-secondary">

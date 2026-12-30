@@ -5,7 +5,7 @@ def home(request):
     # Solo eventos publicados
     eventos = (
         Evento.objects
-        .filter(estado="activo")
+        .a_la_venta()
         .order_by("fecha_inicio")
     )
     return render(request, "public/home.html", {"eventos": eventos})

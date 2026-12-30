@@ -64,7 +64,7 @@ def order_email_all(request, order_id):
         return JsonResponse({"ok": False, "error": "Sin email destino"}, status=400)
 
     enviados = []
-    for t in orden.tickets.select_related("tipo"):
+    for t in orden.tickets.exclude(estado="anulado").select_related("tipo"):
         pdf = _render_ticket_pdf_bytes(t)
         if getattr(t.tipo, "is_parking", False):
             subject = f"[{t.evento.nombre}] Estacionamiento · Ticket #{t.id}"

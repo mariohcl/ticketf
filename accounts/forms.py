@@ -1,10 +1,20 @@
 from django import forms
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
 from .models import User
 
 from .models import Profile
 
 User = get_user_model()
+
+
+def _validar_clave(form, campo, clave, user=None):
+    """Aplica los validadores de contraseña de Django y muestra el error en el campo."""
+    try:
+        validate_password(clave, user)
+    except forms.ValidationError as e:
+        form.add_error(campo, e)
+
 
 PAIS_CHOICES = [
     ("", "— Selecciona —"),
@@ -60,12 +70,10 @@ class SignupForm(forms.Form):
     password = forms.CharField(
         label="Contraseña",
         widget=forms.PasswordInput,
-        min_length=6,
     )
     password2 = forms.CharField(
         label="Confirmar contraseña",
         widget=forms.PasswordInput,
-        min_length=6,
     )
 
     # Checks
@@ -101,6 +109,12 @@ class SignupForm(forms.Form):
         pwd2 = cleaned.get("password2")
         if pwd and pwd2 and pwd != pwd2:
             self.add_error("password2", "Las contraseñas no coinciden.")
+        elif pwd:
+            _validar_clave(self, "password", pwd, User(
+                email=email or "",
+                first_name=cleaned.get("nombres") or "",
+                last_name=cleaned.get("apellido1") or "",
+            ))
 
         return cleaned
 
@@ -111,13 +125,11 @@ class ProfileForm(forms.ModelForm):
         label="Nueva contraseña",
         widget=forms.PasswordInput,
         required=False,
-        min_length=6,
     )
     new_password2 = forms.CharField(
         label="Confirmar nueva contraseña",
         widget=forms.PasswordInput,
         required=False,
-        min_length=6,
     )
 
     class Meta:
@@ -146,50 +158,47 @@ class ProfileForm(forms.ModelForm):
         if p1 or p2:
             if p1 != p2:
                 self.add_error("new_password2", "Las contraseñas no coinciden.")
-        return cleaned
-    
-
-class EditarAdminForm(forms.Form):
-    nombre = forms.CharField(label="Nombre", max_length=150, required=False)
-    password1 = forms.CharField(
-        label="Nueva contraseña",
-        widget=forms.PasswordInput,
-        required=False,
-    )
-    password2 = forms.CharField(
-        label="Confirmar nueva contraseña",
-        widget=forms.PasswordInput,
-        required=False,
-    )
-
-    def clean(self):
-        cleaned = super().clean()
-        p1 = cleaned.get("password1")
-        p2 = cleaned.get("password2")
-
-        if p1 or p2:
-            if p1 != p2:
-                raise forms.ValidationError("Las contraseñas no coinciden.")
-            if len(p1) < 6:
-                raise forms.ValidationError("La contraseña debe tener al menos 6 caracteres.")
-
+            else:
+                _validar_clave(self, "new_password1", p1, self.instance.user)
         return cleaned
     
 
 class AsignarAdminForm(forms.Form):
-    nombre = forms.CharField(label="Nombre", max_length=150)
-    email = forms.EmailField(label="Email")
-    password = forms.CharField(label="Contraseña", widget=forms.PasswordInput)
-    confirm_password = forms.CharField(label="Confirmar contraseña", widget=forms.PasswordInput)
+    nombre = forms.CharField(
+        label="Nombre",
+        max_length=150,
+        widget=forms.TextInput(attrs={"class": "form-control"}),
+    )
+    email = forms.EmailField(
+        label="Email",
+        widget=forms.EmailInput(attrs={"class": "form-control"}),
+    )
+    password = forms.CharField(
+        label="Contraseña",
+        required=False,  # solo hace falta si el usuario es nuevo
+        widget=forms.PasswordInput(attrs={"class": "form-control"}),
+    )
+    confirm_password = forms.CharField(
+        label="Confirmar contraseña",
+        required=False,
+        widget=forms.PasswordInput(attrs={"class": "form-control"}),
+    )
 
     def clean(self):
         cleaned = super().clean()
-        p1 = cleaned.get("password")
-        p2 = cleaned.get("confirm_password")
+        email = (cleaned.get("email") or "").lower()
+        cleaned["email"] = email
+        self.usuario_existente = User.objects.filter(email__iexact=email).first() if email else None
+        if self.usuario_existente or not email:
+            return cleaned
 
-        if p1 and p2 and p1 != p2:
-            raise forms.ValidationError("Las contraseñas no coinciden.")
-
+        pwd = cleaned.get("password")
+        if not pwd:
+            self.add_error("password", "Es un usuario nuevo: define una contraseña.")
+        elif pwd != cleaned.get("confirm_password"):
+            self.add_error("confirm_password", "Las contraseñas no coinciden.")
+        else:
+            _validar_clave(self, "password", pwd, User(email=email, first_name=cleaned.get("nombre") or ""))
         return cleaned
 
 
@@ -205,3 +214,13 @@ class EditarAdminForm(forms.Form):
         widget=forms.PasswordInput(attrs={"class": "form-control"}),
         help_text="Déjala en blanco si no quieres cambiarla.",
     )
+
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("password"):
+            _validar_clave(self, "password", cleaned["password"], self.user)
+        return cleaned

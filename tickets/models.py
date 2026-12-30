@@ -1,6 +1,7 @@
 from django.db import models
 from events.models import Evento
 from django.utils import timezone
+from django.core.validators import MinValueValidator
 
 ACCESS = [("un_dia","Un día"), ("todos_los_dias","Todos los días")]
 REENTRY = [("ilimitado","Ilimitado"), ("una_vez_por_dia","Una vez por día")]
@@ -8,7 +9,7 @@ REENTRY = [("ilimitado","Ilimitado"), ("una_vez_por_dia","Una vez por día")]
 class TipoTicket(models.Model):
     evento = models.ForeignKey(Evento, on_delete=models.CASCADE, related_name="tipos")
     nombre = models.CharField(max_length=120)
-    precio = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    precio = models.DecimalField(max_digits=10, decimal_places=2, default=0, validators=[MinValueValidator(0)])
     access_policy = models.CharField(max_length=20, choices=ACCESS, default="un_dia")
     reentry_rule = models.CharField(max_length=20, choices=REENTRY, default="una_vez_por_dia")
     includes_congress = models.BooleanField(default=False)
@@ -25,6 +26,15 @@ class TipoTicket(models.Model):
 
     def __str__(self):
         return f"{self.nombre} · {self.evento.nombre}"
+
+    @property
+    def precio_venta(self) -> int:
+        """Lo que se cobra, en pesos enteros."""
+        return 0 if self.is_free else int(self.precio)
+
+    @property
+    def max_por_orden(self) -> int:
+        return 1 if self.is_parking else 10
 
 
 class DiscountCode(models.Model):

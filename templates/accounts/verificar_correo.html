@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Confirmar correo{% endblock %}
+{% block content %}
+<div class="container container-int">
+  <h1>Confirmar correo</h1>
+  {% if valido %}
+    <p>¿Confirmas que <strong>{{ user.email }}</strong> es tu correo?</p>
+    <form method="post">
+      {% csrf_token %}
+      <button class="btn btn-primary btn-site">Sí, es mi correo</button>
+    </form>
+  {% else %}
+    <p>El enlace venció o es de otra cuenta. Puedes pedir uno nuevo desde tu perfil.</p>
+    <a class="btn btn-primary a-site" href="{% url 'accounts:profile' %}?tab=tickets">Ir a mi perfil</a>
+  {% endif %}
+</div>
+{% endblock %}

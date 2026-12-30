@@ -1,5 +1,6 @@
 # Python estándar
 from io import BytesIO
+import uuid
 import qrcode
 
 # Django core
@@ -9,18 +10,20 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.http import HttpResponse, JsonResponse
 from django.utils.timezone import now
 from django.views.decorators.http import require_http_methods
-from django.views.decorators.csrf import csrf_exempt
 from django.contrib.auth.decorators import login_required
 
 # Apps del proyecto
-from accounts.utils import get_current_cuenta, require_role
+from accounts.utils import get_current_cuenta, require_role, tiene_rol
 from events.models import Evento
 from tickets.models import TipoTicket
-from .models import Orden, Ticket, ValidationLog
+from .forms import CompradorForm
+from .models import Orden, OrdenItem, Ticket, ValidationLog
+from .services.checkout import finalizar_pago_y_generar_codigo
 from django.http import HttpResponse, Http404
 from django.template.loader import render_to_string
 from xhtml2pdf import pisa
 import io, base64, qrcode
+from django.contrib import messages
 from django.db import transaction
 
 from django.core.paginator import Paginator
@@ -65,6 +68,10 @@ class OrderForm(forms.Form):
             TipoTicket.objects.filter(evento=evento_seleccionado)
             if evento_seleccionado else TipoTicket.objects.none()
         )
+
+
+# Tickets de un mismo tipo que se pueden generar de una vez desde el panel
+MAX_POR_TIPO_PANEL = 20
 
 
 @require_role("admin", "staff")
@@ -120,27 +127,45 @@ def order_create(request):
     eventos = Evento.objects.filter(cuenta=cuenta)
 
     if request.method == "POST":
-        evento = get_object_or_404(Evento, id=request.POST["evento"], cuenta=cuenta)
-        email = request.POST.get("email") or ""
+        evento_id = request.POST.get("evento") or ""
+        if not evento_id.isdecimal():
+            messages.error(request, "Selecciona un evento.")
+            return redirect("orders:create")
+        evento = get_object_or_404(Evento, id=evento_id, cuenta=cuenta)
+        form = CompradorForm(request.POST)
         tipos = TipoTicket.objects.filter(evento=evento, activo=True)
 
-        # Creamos la orden primero
+        cantidades = []
+        for tipo in tipos:
+            texto = (request.POST.get(f"cantidad_{tipo.id}") or "0").strip()
+            if not texto.isdecimal() or len(texto) > 4 or int(texto) > MAX_POR_TIPO_PANEL:
+                messages.error(
+                    request, f"La cantidad de «{tipo.nombre}» debe estar entre 0 y {MAX_POR_TIPO_PANEL}."
+                )
+                return redirect("orders:create")
+            if int(texto):
+                cantidades.append((tipo, int(texto)))
+
+        if not form.is_valid():
+            messages.error(request, "Ingresa un correo válido.")
+            return redirect("orders:create")
+        if not cantidades:
+            messages.error(request, "Elige al menos un ticket.")
+            return redirect("orders:create")
+
         with transaction.atomic():
-            orden = Orden.objects.create(cuenta=cuenta, evento=evento, comprador_email=email)
+            subtotal = sum(tipo.precio_venta * n for tipo, n in cantidades)
+            orden = Orden.objects.create(
+                cuenta=cuenta, evento=evento, comprador_email=form.cleaned_data["email"].lower(),
+                subtotal=subtotal, total=subtotal,
+            )
+            for tipo, n in cantidades:
+                OrdenItem.objects.create(
+                    orden=orden, tipo=tipo, cantidad=n, precio_unitario=tipo.precio_venta
+                )
+            finalizar_pago_y_generar_codigo(orden, medio_pago="manual")
 
-            total_tickets = 0
-            for tipo in tipos:
-                cantidad = int(request.POST.get(f"cantidad_{tipo.id}", 0))
-                for _ in range(cantidad):
-                    Ticket.objects.create(
-                        orden=orden,
-                        evento=evento,
-                        tipo=tipo,
-                        asistente_email=email,
-                    )
-                    total_tickets += 1
-
-        msg = f"{total_tickets} tickets generados para la orden #{orden.id}"
+        messages.success(request, f"{orden.tickets.count()} tickets generados.")
         return redirect("orders:detail", pk=orden.id)
 
     return render(request, "orders/create.html", {"eventos": eventos})
@@ -174,59 +199,69 @@ def ticket_qr(request, code):
     ticket = Ticket.objects.filter(code=code).first()
     if not ticket:
         return HttpResponse(status=404)
-    img = qrcode.make(code)
+    img = qrcode.make(str(code))
     buf = BytesIO()
     img.save(buf, format="PNG")
     return HttpResponse(buf.getvalue(), content_type="image/png")
 
 
 # ---------- VALIDACIÓN ----------
+def _uuid(valor):
+    try:
+        return uuid.UUID(valor)
+    except ValueError:
+        return None
+
+
 @require_http_methods(["POST"])
-@login_required
 def validate_ticket(request, code):
+    # La pantalla del validador espera JSON, no una redirección
+    if not tiene_rol(request, "admin", "staff"):
+        return JsonResponse({"ok": False, "error": "NO_ACCESS"}, status=403)
+
     cuenta = get_current_cuenta(request)
-    t = Ticket.objects.select_related("evento", "tipo").filter(code=code).first()
+
+    def registrar(result, ticket=None, note=""):
+        ValidationLog.objects.create(
+            cuenta=cuenta, ticket=ticket, evento=ticket.evento if ticket else None,
+            result=result, note=note, usuario=request.user,
+            ip=request.META.get('REMOTE_ADDR'), user_agent=request.META.get('HTTP_USER_AGENT', ''),
+        )
+
+    codigo = _uuid(code)
+    t = Ticket.objects.select_related("evento", "tipo", "orden").filter(code=codigo).first() if codigo else None
 
     if not t:
-        ValidationLog.objects.create(
-            cuenta=cuenta, result='NOT_FOUND', note='TICKET_NOT_FOUND',
-            ip=request.META.get('REMOTE_ADDR'), user_agent=request.META.get('HTTP_USER_AGENT',''),
-            usuario=request.user
-        )
+        registrar('NOT_FOUND', note='TICKET_NOT_FOUND')
         return JsonResponse({"ok": False, "error": "TICKET_NOT_FOUND"}, status=404)
 
-    # (opcional) asegurar misma cuenta
+    # Es de otra productora: no se entrega ningún dato del ticket
     if t.evento.cuenta_id != cuenta.id:
-        ValidationLog.objects.create(
-            cuenta=cuenta, ticket=t, evento=t.evento, result='DENIED', note='ACCOUNT_MISMATCH',
-            ip=request.META.get('REMOTE_ADDR'), user_agent=request.META.get('HTTP_USER_AGENT',''),
-            usuario=request.user
-        )
+        registrar('DENIED', t, 'ACCOUNT_MISMATCH')
         return JsonResponse({"ok": False, "error": "ACCOUNT_MISMATCH"}, status=403)
 
-    if t.estado == "quemado":
-        ValidationLog.objects.create(
-            cuenta=cuenta, ticket=t, evento=t.evento, result='ALREADY_USED', note='REPEAT',
-            ip=request.META.get('REMOTE_ADDR'), user_agent=request.META.get('HTTP_USER_AGENT',''),
-            usuario=request.user
-        )
+    datos = {"tipo": t.tipo.nombre, "evento": t.evento.nombre}
+
+    if t.estado == "anulado":
+        registrar('CANCELLED', t)
+        return JsonResponse({"ok": False, "error": "CANCELLED", **datos}, status=409)
+
+    if t.orden.estado != "pagada":
+        registrar('DENIED', t, 'ORDER_NOT_PAID')
+        return JsonResponse({"ok": False, "error": "ORDER_NOT_PAID", **datos}, status=409)
+
+    # Solo lo marca quien lo encuentra disponible: dos lectores a la vez no pasan dos personas
+    entro = Ticket.objects.filter(pk=t.pk, estado="disponible").update(estado="quemado", used_at=now())
+
+    if not entro:
+        t.refresh_from_db()
+        registrar('ALREADY_USED', t, 'REPEAT')
         return JsonResponse(
-            {"ok": False, "error": "ALREADY_USED", "used_at": t.used_at, "tipo": t.tipo.nombre, "evento": t.evento.nombre},
-            status=409
+            {"ok": False, "error": "ALREADY_USED", "used_at": t.used_at, **datos}, status=409
         )
 
-    # OK: marcar usado
-    t.estado = "quemado"
-    t.used_at = now()
-    t.save(update_fields=["estado", "used_at"])
-
-    ValidationLog.objects.create(
-        cuenta=cuenta, ticket=t, evento=t.evento, result='OK',
-        ip=request.META.get('REMOTE_ADDR'), user_agent=request.META.get('HTTP_USER_AGENT',''),
-        usuario=request.user
-    )
-
-    return JsonResponse({"ok": True, "code": str(t.code), "evento": t.evento.nombre, "tipo": t.tipo.nombre})
+    registrar('OK', t)
+    return JsonResponse({"ok": True, "code": str(t.code), **datos})
 
 
 @require_role("admin","staff")
@@ -267,8 +302,7 @@ def ticket_pdf_by_user(request, code):
     ticket = get_object_or_404(Ticket, code=code)
 
     # Seguridad: el ticket debe pertenecer al usuario logeado
-    if ticket.asistente_email != request.user.email and \
-       ticket.orden.comprador_email != request.user.email:
+    if not ticket.es_de(request.user):
         raise Http404("No tienes acceso a este ticket.")
 
     # Reutilizamos tu generador de PDF REAL

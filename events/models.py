@@ -4,6 +4,12 @@ from django.utils.text import slugify
 
 ESTADOS = [("borrador","Borrador"),("activo","Activo"),("inactivo","Inactivo"),("cancelado","Cancelado")]
 
+class EventoQuerySet(models.QuerySet):
+    def a_la_venta(self):
+        """Los que el público puede ver y comprar: evento activo de una cuenta activa."""
+        return self.filter(estado="activo", cuenta__estado="activa")
+
+
 class Evento(models.Model):
     id = models.BigAutoField(primary_key=True)
     cuenta = models.ForeignKey(Cuenta, on_delete=models.CASCADE, related_name="eventos")
@@ -17,6 +23,13 @@ class Evento(models.Model):
     descripcion = models.TextField(blank=True)  
     creado_en = models.DateTimeField(auto_now_add=True)
     actualizado_en = models.DateTimeField(auto_now=True)
+    codigo_compartido = models.BooleanField(
+        "Regalar código para compartir",
+        default=False,
+        help_text="Quien compra N entradas recibe un código para N-1 entradas gratis.",
+    )
+
+    objects = EventoQuerySet.as_manager()
 
     class Meta:
         unique_together = ("cuenta", "slug")

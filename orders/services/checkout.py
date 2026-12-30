@@ -1,254 +1,220 @@
 # orders/services/checkout.py
-from django.apps import apps
-from django.db import transaction
-from django.utils import timezone
-from django.db.models import F
-from orders.models import Orden, Ticket
-from orders.models import SharedPurchaseCode
-#from tickets.models import Discount
-from tickets.models import TipoTicket
-
+import uuid
+from datetime import timedelta
 from decimal import Decimal
 
+from django.db import transaction
+from django.db.models import F, Sum
+from django.utils import timezone
 
-def _get_discount_model():
+from orders.models import Orden, OrdenItem, SharedPurchaseCode, Ticket
+from tickets.models import DiscountCode, TipoTicket
+
+# Mientras alguien paga, su código queda apartado este tiempo
+MINUTOS_RESERVA_CODIGO = 20
+
+
+class CompraError(ValueError):
+    """La compra no se puede hacer. El mensaje se le muestra al comprador."""
+
+
+def armar_carrito(evento, items):
     """
-    Devuelve el modelo de descuentos del app 'tickets'.
-    Primero intenta nombres comunes; si no, detecta por campos típicos.
+    Convierte lo que envía el navegador en un carrito confiable.
+
+    De afuera solo se aceptan el tipo y la cantidad: el precio sale de la base.
+    items: [{"tipo_ticket_id": 1, "cantidad": 2}, ...]
     """
-    # 1) nombres más comunes
-    for model_name in ('Discount', 'TicketDiscount', 'Descuento', 'PromoCode', 'Promo'):
+    cantidades = {}
+    if not isinstance(items, list):
+        raise CompraError("No hay tickets en el carrito.")
+
+    for it in items:
         try:
-            return apps.get_model('tickets', model_name)
-        except LookupError:
-            pass
+            tipo_id, cantidad = int(it["tipo_ticket_id"]), int(it["cantidad"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise CompraError("La selección de tickets no es válida.")
+        if cantidad < 0:
+            raise CompraError("La cantidad de tickets no es válida.")
+        if cantidad:
+            cantidades[tipo_id] = cantidades.get(tipo_id, 0) + cantidad
 
-    # 2) autodetección por campos
-    try:
-        app = apps.get_app_config('tickets')
-    except LookupError:
-        return None
+    if not cantidades:
+        raise CompraError("No hay tickets en el carrito.")
 
-    required = {'codigo', 'evento', 'tipo_ticket', 'monto_descuento',
-                'usos_actuales', 'usos_maximos', 'vigente_desde', 'vigente_hasta', 'activo'}
-    for model in app.get_models():
-        try:
-            field_names = {f.name for f in model._meta.get_fields()}
-        except Exception:
-            continue
-        if required.issubset(field_names):
-            return model
+    # Se compara en Python para no pasarle a la base números enormes
+    tipos = {t.id: t for t in TipoTicket.objects.filter(evento=evento, activo=True)}
 
-    return None
-
-
-
-def crear_orden_y_tickets(*, evento, comprador_email, items, created_by=None, promo_code=None):
-    with transaction.atomic():
-        orden = Orden.objects.create(
-            cuenta=evento.cuenta,
-            evento=evento,
-            comprador_email=comprador_email,
-        )
-
-        tickets_creados = []
-        for it in items:
-            tt = it["tipo_ticket"]
-            cantidad = int(it["cantidad"])
-            if cantidad <= 0 or cantidad > 10:
-                raise ValueError("Cantidad inválida para un tipo de ticket.")
-            for _ in range(cantidad):
-                tk = Ticket.objects.create(orden=orden, evento=evento, tipo=tt)
-                tickets_creados.append(tk)
-
-        _consumir_descuento(evento=evento, promo_code=promo_code)
-
-        return orden, tickets_creados
-
-
-
-def _consumir_descuento(*, evento, promo_code):
-    if not promo_code:
-        return
-
-    Discount = _get_discount_model()
-    if Discount is None:
-        raise ValueError("No está configurado el modelo de descuentos.")
-
-    hoy = timezone.now().date()
-    d = (Discount.objects
-         .select_for_update()
-         .filter(evento=evento, codigo__iexact=promo_code, activo=True)
-         .first())
-
-    if not d:
-        raise ValueError("El código ingresado no es válido.")
-    if d.vigente_desde and hoy < d.vigente_desde:
-        raise ValueError("El código aún no está vigente.")
-    if d.vigente_hasta and hoy > d.vigente_hasta:
-        raise ValueError("El código ya no está vigente.")
-    if d.usos_maximos is not None and d.usos_actuales >= d.usos_maximos:
-        raise ValueError("Este código ya fue utilizado o alcanzó su límite de usos.")
-
-    d.usos_actuales = F('usos_actuales') + 1
-    d.save(update_fields=['usos_actuales'])
-
-
-
-def _count_non_parking_tickets(orden):
-    # Ajusta según tu modelo: asumiendo orden.tickets relaciona Ticket -> TipoTicket con flag is_parking
-    return orden.tickets.filter(tipo__is_parking=False).count()
-
-def finalizar_pago_y_generar_codigo(*, evento, payload, buyer, webpay_data=None):
-    """
-    Se llama desde webpay_return después de que Webpay autoriza el pago.
-
-    - evento: instancia de Evento
-    - payload: dict guardado en sesión por public_checkout_pay
-        {
-            "items": [
-                {
-                    "tipo_ticket_id": <int>,
-                    "cantidad": <int>,
-                    "precio_unitario": <int>,
-                    "nombre": <str>,
-                },
-                ...
-            ],
-            "subtotal": <int>,
-            "discount": <int>,
-            "total": <int>,
-            "promo_code": <str|None>,
-        }
-    - buyer: dict con datos del comprador (al menos "email")
-    - webpay_data: dict con info de Webpay (token, authorization_code, etc.)
-      (por ahora la dejamos disponible por si luego quieres guardarla en la Orden)
-    """
-
-    # 1) Preparar items para crear la orden y los tickets
-    raw_items = payload.get("items", []) or []
-    items = []
-
-    for it in raw_items:
-        tipo_id = it.get("tipo_ticket_id")
-        cantidad = int(it.get("cantidad", 0) or 0)
-        if not tipo_id or cantidad <= 0:
-            continue
-
-        # Obtenemos el TipoTicket asociado a este evento
-        tipo = TipoTicket.objects.get(id=tipo_id, evento=evento)
-
-        items.append({
-            "tipo_ticket": tipo,
+    carrito = []
+    for tipo_id, cantidad in cantidades.items():
+        tipo = tipos.get(tipo_id)
+        if not tipo:
+            raise CompraError("Uno de los tickets ya no está disponible.")
+        if cantidad > tipo.max_por_orden:
+            raise CompraError(f"Puedes comprar hasta {tipo.max_por_orden} de «{tipo.nombre}».")
+        carrito.append({
+            "tipo": tipo,
             "cantidad": cantidad,
+            "precio_unitario": Decimal(tipo.precio_venta),
         })
+    return carrito
 
-    if not items:
-        raise ValueError("No se encontraron ítems válidos en el payload para crear la orden.")
 
-    # 2) Email del comprador
-    comprador_email = (
-        buyer.get("email")
-        or buyer.get("email1")
-        or buyer.get("email2")
-        or ""
-    ).strip()
+def calcular_subtotal(carrito) -> int:
+    return int(sum(c["precio_unitario"] * c["cantidad"] for c in carrito))
 
-    if not comprador_email:
-        raise ValueError("No se encontró un email de comprador válido en 'buyer'.")
 
-    # 3) Crear la orden y los tickets (aplicando descuento si corresponde)
-    promo_code = payload.get("promo_code")
-    orden, tickets = crear_orden_y_tickets(
+def _usos_apartados(**filtro) -> int:
+    desde = timezone.now() - timedelta(minutes=MINUTOS_RESERVA_CODIGO)
+    return Orden.objects.filter(
+        estado="pendiente", created_at__gte=desde, **filtro
+    ).aggregate(n=Sum("usos_codigo"))["n"] or 0
+
+
+def aplicar_codigo(evento, carrito, codigo, bloquear=False):
+    """
+    Valida un código contra el carrito y devuelve los campos que guarda la orden.
+    Con bloquear=True hay que llamarla dentro de una transacción.
+    """
+    codigo = str(codigo or "").strip()
+    if not codigo:
+        return {}
+
+    subtotal = calcular_subtotal(carrito)
+    descuentos, compartidos = DiscountCode.objects.all(), SharedPurchaseCode.objects.all()
+    if bloquear:
+        descuentos, compartidos = descuentos.select_for_update(), compartidos.select_for_update()
+
+    # 1) Código de descuento del organizador
+    dc = descuentos.filter(evento=evento, codigo__iexact=codigo, activo=True).first()
+    if dc:
+        hoy = timezone.localdate()
+        if dc.vigente_desde and hoy < dc.vigente_desde:
+            raise CompraError("El código aún no está vigente.")
+        if dc.vigente_hasta and hoy > dc.vigente_hasta:
+            raise CompraError("El código ya no está vigente.")
+        if dc.usos_actuales + _usos_apartados(discount_code=dc) >= dc.usos_maximos:
+            raise CompraError("Este código alcanzó su límite de usos.")
+        if dc.tipo_ticket_id and not any(c["tipo"].id == dc.tipo_ticket_id for c in carrito):
+            raise CompraError("Este código requiere un tipo de ticket específico en el carrito.")
+        descuento = min(dc.monto_descuento, subtotal)
+        if descuento <= 0:
+            raise CompraError("El código no genera descuento con este carrito.")
+        return {
+            "codigo_descuento": dc.codigo, "discount_code": dc,
+            "usos_codigo": 1, "descuento": descuento,
+        }
+
+    # 2) Código compartible, solo si el organizador lo activó en el evento
+    sc = compartidos.filter(evento=evento, code=codigo).first() if evento.codigo_compartido else None
+    if sc and sc.is_valid_now():
+        libres = sc.remaining_uses - _usos_apartados(shared_code=sc)
+        descuento, usos = aplicar_shared_code_en_carrito(carrito, libres)
+        if descuento <= 0:
+            raise CompraError("El código de cortesía no se puede aplicar a este carrito.")
+        return {
+            "codigo_descuento": sc.code, "shared_code": sc,
+            "usos_codigo": usos, "descuento": descuento,
+        }
+
+    raise CompraError("El código ingresado no es válido.")
+
+
+def aplicar_shared_code_en_carrito(carrito, usos_disponibles):
+    """
+    Hace gratis las entradas más caras hasta agotar los usos. Excluye estacionamiento.
+    Devuelve (descuento, usos).
+    """
+    entradas = [c for c in carrito if not c["tipo"].is_parking and c["precio_unitario"] > 0]
+    entradas.sort(key=lambda c: c["precio_unitario"], reverse=True)
+
+    descuento, usos = 0, 0
+    for c in entradas:
+        aplicar_a = min(c["cantidad"], max(0, usos_disponibles - usos))
+        descuento += int(c["precio_unitario"]) * aplicar_a
+        usos += aplicar_a
+    return descuento, usos
+
+
+@transaction.atomic
+def crear_orden_pendiente(*, evento, comprador_email, items, promo_code=None):
+    """Crea la orden con sus montos. Todavía no emite tickets."""
+    carrito = armar_carrito(evento, items)
+
+    if promo_code:
+        # Si la misma persona vuelve a intentarlo, libera el código que había apartado
+        Orden.objects.filter(
+            evento=evento, comprador_email__iexact=comprador_email,
+            estado="pendiente", usos_codigo__gt=0,
+        ).update(estado="vencida")
+
+    codigo = aplicar_codigo(evento, carrito, promo_code, bloquear=True)
+    subtotal = calcular_subtotal(carrito)
+
+    orden = Orden.objects.create(
+        cuenta=evento.cuenta,
         evento=evento,
         comprador_email=comprador_email,
-        items=items,
-        promo_code=promo_code,
+        subtotal=subtotal,
+        total=subtotal - codigo.get("descuento", 0),
+        **codigo,
     )
+    orden.buy_order = f"TF{orden.id}-{uuid.uuid4().hex[:8]}"
+    orden.save(update_fields=["buy_order"])
 
-    # 4) (Opcional) guardar datos de Webpay en la orden
-    #    Como tu modelo Orden actual no tiene campos para esto,
-    #    por ahora lo dejamos comentado. Si luego agregas campos, se puede usar.
-    #
-    # orden.webpay_token = webpay_data.get("token")
-    # orden.webpay_buy_order = webpay_data.get("buy_order")
-    # orden.webpay_amount = webpay_data.get("amount")
-    # orden.webpay_authorization_code = webpay_data.get("authorization_code")
-    # orden.save(update_fields=[
-    #     "webpay_token", "webpay_buy_order",
-    #     "webpay_amount", "webpay_authorization_code"
-    # ])
-
-    # 5) Generar SharedPurchaseCode si corresponde (misma lógica que tenías antes)
-    n_tickets = _count_non_parking_tickets(orden)
-    if n_tickets > 1:
-        SharedPurchaseCode.objects.create(
-            orden=orden,
-            evento=orden.evento,
-            max_uses=n_tickets - 1
+    OrdenItem.objects.bulk_create([
+        OrdenItem(
+            orden=orden, tipo=c["tipo"], cantidad=c["cantidad"],
+            precio_unitario=int(c["precio_unitario"]),
         )
-
+        for c in carrito
+    ])
     return orden
 
 
+def _count_non_parking_tickets(orden):
+    return orden.tickets.filter(tipo__is_parking=False).count()
 
-def aplicar_shared_code_en_carrito(carrito, shared_code):
+
+@transaction.atomic
+def finalizar_pago_y_generar_codigo(orden, *, medio_pago, datos_pago=None):
     """
-    carrito: lista de dicts con items:
-        { 'tipo': TipoTicket, 'cantidad': int, 'precio_unitario': Decimal }
-    Excluye tipo.is_parking.
-    Retorna un Decimal con el total de descuento.
+    Marca la orden como pagada y emite sus tickets. Es el único lugar que lo hace.
+
+    Se puede llamar varias veces: solo la primera emite. Devuelve True si fue esta.
     """
-    if not shared_code or not shared_code.is_valid_now():
-        return Decimal('0')
+    # El UPDATE condicionado decide quién gana si llegan dos confirmaciones a la vez
+    gano = (
+        Orden.objects.filter(pk=orden.pk)
+        .exclude(estado__in=["pagada", "devuelta"])
+        .update(
+            estado="pagada", medio_pago=medio_pago, pagada_en=timezone.now(), **(datos_pago or {})
+        )
+    )
+    orden.refresh_from_db()
+    if not gano:
+        return False
 
-    usos_disp = shared_code.remaining_uses
-    if usos_disp <= 0:
-        return Decimal('0')
+    for item in orden.items.select_related("tipo"):
+        for _ in range(item.cantidad):
+            Ticket.objects.create(
+                orden=orden, evento=orden.evento, tipo=item.tipo, precio=item.precio_unitario,
+                asistente_email=orden.comprador_email,
+            )
 
-    entradas = [i for i in carrito if not i['tipo'].is_parking and i['cantidad'] > 0]
-    entradas.sort(key=lambda x: x['precio_unitario'], reverse=True)
+    if orden.discount_code_id:
+        DiscountCode.objects.filter(pk=orden.discount_code_id).update(
+            usos_actuales=F("usos_actuales") + orden.usos_codigo
+        )
+    if orden.shared_code_id:
+        SharedPurchaseCode.objects.filter(pk=orden.shared_code_id).update(
+            used_count=F("used_count") + orden.usos_codigo
+        )
 
-    descuento_total = Decimal('0')
-    usos_restantes = usos_disp
-
-    for item in entradas:
-        if usos_restantes <= 0:
-            break
-        aplicar_a = min(item['cantidad'], usos_restantes)
-        descuento_total += item['precio_unitario'] * aplicar_a
-        usos_restantes -= aplicar_a
-
-    return descuento_total
-
-
-def confirmar_compra_con_shared_code(orden, shared_code, carrito):
-    """
-    Llamar después de crear la orden y los tickets (durante confirmación).
-    Actualiza el contador de usos del shared_code.
-    """
-    if not shared_code or not shared_code.is_valid_now():
-        return
-
-    usos_necesarios = 0
-    entradas = [i for i in carrito if not i['tipo'].is_parking and i['cantidad'] > 0]
-    entradas.sort(key=lambda x: x['precio_unitario'], reverse=True)
-
-    usos_disp = shared_code.remaining_uses
-    for item in entradas:
-        if usos_disp <= 0:
-            break
-        aplica = min(item['cantidad'], usos_disp)
-        usos_necesarios += aplica
-        usos_disp -= aplica
-
-    if usos_necesarios <= 0:
-        return
-
-    with transaction.atomic():
-        sc = SharedPurchaseCode.objects.select_for_update().get(pk=shared_code.pk)
-        puede = max(0, sc.max_uses - sc.used_count)
-        aplica_final = min(puede, usos_necesarios)
-        if aplica_final > 0:
-            sc.used_count += aplica_final
-            sc.save(update_fields=['used_count'])
+    # Una compra hecha con código compartible no genera otro: sería una cadena sin fin
+    n_tickets = _count_non_parking_tickets(orden)
+    if orden.evento.codigo_compartido and not orden.shared_code_id and n_tickets > 1:
+        SharedPurchaseCode.objects.create(
+            orden=orden, evento=orden.evento, max_uses=n_tickets - 1
+        )
+    return True

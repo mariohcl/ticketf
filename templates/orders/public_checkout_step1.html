@@ -17,23 +17,23 @@
           </thead>
           <tbody>
             {% for t in tipos %}
-              {% with max_qty=t.max_per_order|default:10 %}
+              {% with max_qty=t.max_por_orden %}
               <tr class="item-row"
                   data-id="{{ t.id }}"
                   data-name="{{ t.nombre }}"
-                  data-price="{{ t.precio }}"
-                  data-max="{% if t.is_parking %}1{% else %}{{ max_qty }}{% endif %}"
+                  data-price="{{ t.precio_venta }}"
+                  data-max="{{ max_qty }}"
                   data-is-parking="{% if t.is_parking %}1{% else %}0{% endif %}">
                 <td>
                   {{ t.nombre }}
                   {% if t.is_parking %}<small class="text-muted">(Estacionamiento)</small>{% endif %}
                 </td>
-                <td>$ {{ t.precio }}</td>
+                <td>$ {{ t.precio_venta }}</td>
                 <td>
                   <div class="input-group" style="max-width:160px;">
                     <button class="btn btn-outline-secondary btn-minus" type="button">−</button>
                     <input class="form-control qty-input" type="number" value="0" min="0"
-                          max="{% if t.is_parking %}1{% else %}{{ max_qty }}{% endif %}">
+                          max="{{ max_qty }}">
                     <button class="btn btn-outline-secondary btn-plus" type="button">+</button>
                   </div>
                   {% if t.is_parking %}

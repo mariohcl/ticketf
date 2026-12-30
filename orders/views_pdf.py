@@ -42,11 +42,13 @@ def ticket_pdf_by_code(request, code):
     resp["Content-Disposition"] = f'inline; filename="ticket_{ticket.id}.pdf"'
     return resp
 
-def order_tickets_pdf(request, order_id: int):
+def order_tickets_pdf(request, codigo):
     from orders.models import Orden, Ticket
 
-    orden = get_object_or_404(Orden, id=order_id)
-    tickets = list(Ticket.objects.filter(orden=orden).select_related("tipo", "evento"))
+    orden = get_object_or_404(Orden, codigo=codigo, estado="pagada")
+    tickets = list(
+        Ticket.objects.filter(orden=orden).exclude(estado="anulado").select_related("tipo", "evento")
+    )
 
     if not tickets:
         raise Http404("No hay tickets para esta orden.")

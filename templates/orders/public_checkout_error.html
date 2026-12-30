@@ -2,22 +2,32 @@
 {% block title %}Error en el pago{% endblock %}
 {% block content %}
 <div class="container container-int">
-  <h1>Error en el pago</h1>
+  <h1>{% if reason == "cancelled" %}Anulaste el pago{% else %}No se completó el pago{% endif %}</h1>
 
-  {% if reason == "missing-token" %}
-    <p>No se recibió el token de Webpay.</p>
+  {% if reason == "cancelled" %}
+    <p>No se hizo ningún cobro. Puedes intentarlo de nuevo cuando quieras.</p>
+  {% elif reason == "timeout" %}
+    <p>Se acabó el tiempo para pagar. No se hizo ningún cobro.</p>
+  {% elif reason == "missing-token" %}
+    <p>No recibimos la respuesta de Webpay.</p>
+  {% elif reason == "missing-order" %}
+    <p>No encontramos la compra de este pago.</p>
+  {% elif reason == "unconfirmed" %}
+    <p>No pudimos confirmar tu pago. Antes de comprar otra vez, revisa si tu banco muestra el cobro. Si aparece, escríbenos e indica la orden <strong>#{{ orden.id }}</strong>.</p>
   {% elif reason == "not-authorized" %}
     <p>El pago fue rechazado o no autorizado por Webpay.</p>
-  {% elif reason == "missing-session" %}
-    <p>La sesión del checkout expiró. Vuelve a intentar la compra.</p>
   {% else %}
     <p>Ocurrió un error al procesar tu pago.</p>
   {% endif %}
 
   <div class="mt-3">
+    {% if event %}
     <a href="{% url 'orders:public-checkout-step1' event.slug %}" class="btn btn-primary a-site">
-        Volver a comprar tickets
+        {% if reason == "unconfirmed" %}Volver al evento{% else %}Reintentar la compra{% endif %}
     </a>
+    {% else %}
+    <a href="{% url 'public:home' %}" class="btn btn-primary a-site">Volver al inicio</a>
+    {% endif %}
 
   </div>
 </div>

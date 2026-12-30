@@ -1,3 +1,368 @@
-from django.test import TestCase
+import json
+from datetime import timedelta
+from unittest import mock
 
-# Create your tests here.
+from django.core import mail
+from django.test import Client
+from django.urls import reverse
+from django.utils import timezone
+
+from core.pruebas import BaseTestCase
+from orders.models import Orden, SharedPurchaseCode, Ticket, ValidationLog
+from orders.services.checkout import crear_orden_pendiente, finalizar_pago_y_generar_codigo
+from tickets.models import DiscountCode, TipoTicket
+
+
+class ComprasTestCase(BaseTestCase):
+    def setUp(self):
+        parche = mock.patch("orders.views_public.wb")
+        self.webpay = parche.start().return_value
+        self.addCleanup(parche.stop)
+        self.webpay.create.side_effect = lambda **k: {
+            "token": f"tok-{k['buy_order']}", "url": "https://webpay.test/pagar"
+        }
+
+    def items(self, *pares):
+        return [{"tipo_ticket_id": t.id, "cantidad": n} for t, n in pares]
+
+    def pagar(self, *pares, codigo="", email="comprador@x.cl", **extra):
+        return self.client.post(
+            reverse("orders:public-checkout-pay", args=["feria"]),
+            {"email": email, "items": json.dumps(self.items(*pares)), "promo_code": codigo, **extra},
+        )
+
+    def volver(self, metodo="get", cliente=None, **datos):
+        cliente = cliente or self.client
+        return getattr(cliente, metodo)(reverse("orders:webpay-return", args=["feria"]), datos)
+
+    def aprobar(self, orden, **cambios):
+        self.webpay.commit.side_effect = None
+        self.webpay.commit.return_value = {
+            "response_code": 0, "status": "AUTHORIZED", "amount": orden.total,
+            "buy_order": orden.buy_order, "authorization_code": "1213",
+            "card_detail": {"card_number": "6623"}, **cambios,
+        }
+
+    def orden_pagada(self, *pares, email="comprador@x.cl", **extra):
+        orden = crear_orden_pendiente(
+            evento=self.evento, comprador_email=email, items=self.items(*pares), **extra
+        )
+        finalizar_pago_y_generar_codigo(orden, medio_pago="webpay")
+        return orden
+
+
+class CobroTests(ComprasTestCase):
+    def test_cobra_lo_elegido(self):
+        r = self.pagar((self.general, 2), (self.vip, 1))
+        orden = Orden.objects.get()
+        self.assertEqual(self.webpay.create.call_args.kwargs["amount"], 80000)
+        self.assertEqual((orden.estado, orden.total), ("pendiente", 80000))
+        self.assertEqual(Ticket.objects.count(), 0)
+        self.assertRedirects(
+            r, f"https://webpay.test/pagar?token_ws={orden.webpay_token}", fetch_redirect_response=False
+        )
+
+    def test_ignora_montos_del_navegador(self):
+        self.pagar((self.vip, 1), total="1", discount="49999", precio_unitario="1")
+        self.assertEqual(self.webpay.create.call_args.kwargs["amount"], 50000)
+
+    def test_aplica_el_descuento(self):
+        DiscountCode.objects.create(
+            cuenta=self.cuenta, evento=self.evento, nombre="d", codigo="MENOS5", monto_descuento=5000
+        )
+        self.pagar((self.general, 1), codigo="menos5")
+        orden = Orden.objects.get()
+        self.assertEqual((orden.subtotal, orden.descuento, orden.total), (15000, 5000, 10000))
+        self.aprobar(orden)
+        self.volver(token_ws=orden.webpay_token)
+        self.assertEqual(DiscountCode.objects.get().usos_actuales, 1)
+
+    def test_un_codigo_de_un_uso_no_sirve_para_dos_compras_a_la_vez(self):
+        DiscountCode.objects.create(
+            cuenta=self.cuenta, evento=self.evento, nombre="d", codigo="UNO", monto_descuento=5000
+        )
+        self.pagar((self.general, 1), codigo="UNO", email="a@x.cl")
+        self.pagar((self.general, 1), codigo="UNO", email="b@x.cl")
+        self.assertEqual(Orden.objects.count(), 1)
+        # La misma persona sí puede reintentar
+        self.pagar((self.general, 1), codigo="UNO", email="a@x.cl")
+        self.assertEqual(Orden.objects.filter(estado="pendiente").count(), 1)
+        # Si nadie paga, el código se libera
+        Orden.objects.update(created_at=timezone.now() - timedelta(hours=1))
+        self.pagar((self.general, 1), codigo="UNO", email="b@x.cl")
+        self.assertTrue(Orden.objects.filter(comprador_email="b@x.cl").exists())
+
+    def test_rechaza_selecciones_invalidas(self):
+        ajeno = TipoTicket.objects.create(
+            evento=self.evento.__class__.objects.create(cuenta=self.otra_cuenta, nombre="Otro", estado="activo"),
+            nombre="Ajeno", precio=1,
+        )
+        apagado = TipoTicket.objects.create(evento=self.evento, nombre="Apagado", precio=1, activo=False)
+        auto = TipoTicket.objects.create(evento=self.evento, nombre="Auto", precio=1, is_parking=True)
+        for par in [(ajeno, 1), (apagado, 1), (auto, 2), (self.general, 11), (self.general, -1), (self.general, 0)]:
+            with self.subTest(par=par):
+                self.pagar(par)
+                self.assertEqual(Orden.objects.count(), 0)
+        for malo in ["", "x", "{}", "[1]", '[{"tipo_ticket_id": 1e999, "cantidad": 1}]', "null"]:
+            with self.subTest(malo=malo):
+                r = self.client.post(
+                    reverse("orders:public-checkout-pay", args=["feria"]), {"email": "a@x.cl", "items": malo}
+                )
+                self.assertEqual((r.status_code, Orden.objects.count()), (302, 0))
+
+    def test_si_webpay_no_responde_no_quedan_tickets(self):
+        self.webpay.create.side_effect = OSError
+        with self.assertLogs("orders.views_public", "ERROR"):
+            r = self.pagar((self.general, 1))
+        self.assertContains(r, "No se completó el pago")
+        self.assertEqual((Orden.objects.get().estado, Ticket.objects.count()), ("rechazada", 0))
+
+    def test_no_se_vende_lo_que_no_esta_a_la_venta(self):
+        for estado, cuenta in [("borrador", "activa"), ("cancelado", "activa"), ("activo", "suspendida")]:
+            with self.subTest(estado=estado, cuenta=cuenta):
+                self.evento.estado, self.cuenta.estado = estado, cuenta
+                self.evento.save(); self.cuenta.save()
+                self.assertEqual(self.pagar((self.general, 1)).status_code, 404)
+                for vista in ["public-event", "public-checkout-step1", "public-checkout-step3"]:
+                    self.assertEqual(self.client.get(reverse(f"orders:{vista}", args=["feria"])).status_code, 404)
+                for portada in ["orders:public-home", "public:home"]:
+                    self.assertNotContains(self.client.get(reverse(portada)), "Feria")
+
+
+class EntradasGratisTests(ComprasTestCase):
+    def api(self, *pares, **extra):
+        return self.client.post(
+            reverse("orders:public-checkout-create"),
+            {"evento_slug": "feria", "items": self.items(*pares), "buyer": {"email": "a@x.cl"}, **extra},
+            content_type="application/json",
+        )
+
+    def test_la_api_no_entrega_tickets_pagados(self):
+        for pares in [[(self.vip, 5)], [(self.gratis, 1), (self.general, 1)]]:
+            self.assertEqual(self.api(*pares).status_code, 400)
+        self.assertEqual((Orden.objects.count(), Ticket.objects.count()), (0, 0))
+
+    def test_la_api_entrega_los_gratuitos(self):
+        r = self.api((self.gratis, 2))
+        self.assertEqual(r.status_code, 201)
+        self.assertContains(self.client.get(r.json()["success_url"]), "Gratis")
+        self.assertEqual(Orden.objects.get().medio_pago, "gratis")
+
+    def test_la_api_exige_csrf(self):
+        r = Client(enforce_csrf_checks=True).post(
+            reverse("orders:public-checkout-create"), {}, content_type="application/json"
+        )
+        self.assertEqual(r.status_code, 403)
+
+    def test_una_compra_gratuita_no_pasa_por_webpay(self):
+        self.pagar((self.gratis, 1))
+        self.webpay.create.assert_not_called()
+        self.assertEqual(Ticket.objects.count(), 1)
+
+
+class CodigoCompartidoTests(ComprasTestCase):
+    def test_apagado_por_defecto(self):
+        orden = self.orden_pagada((self.general, 5))
+        self.assertFalse(orden.shared_codes.exists())
+
+    def test_apagado_no_acepta_codigos_antiguos(self):
+        orden = self.orden_pagada((self.general, 1))
+        sc = SharedPurchaseCode.objects.create(orden=orden, evento=self.evento, max_uses=4)
+        self.pagar((self.general, 1), codigo=sc.code)
+        self.assertEqual(Orden.objects.count(), 1)
+
+    def test_encendido_regala_y_no_se_encadena(self):
+        self.evento.codigo_compartido = True
+        self.evento.save()
+        sc = self.orden_pagada((self.general, 4)).shared_codes.get()
+        self.assertEqual(sc.max_uses, 3)
+
+        self.pagar((self.general, 3), codigo=sc.code)
+        nueva = Orden.objects.first()
+        self.assertEqual((nueva.estado, nueva.total), ("pagada", 0))
+        self.assertFalse(nueva.shared_codes.exists())
+        sc.refresh_from_db()
+        self.assertEqual(sc.remaining_uses, 0)
+
+
+class RetornoWebpayTests(ComprasTestCase):
+    def setUp(self):
+        super().setUp()
+        self.pagar((self.general, 2))
+        self.orden = Orden.objects.get()
+
+    def test_aprobado_sin_sesion(self):
+        """La persona vuelve en otro navegador o perdió la sesión: igual recibe sus tickets."""
+        self.aprobar(self.orden)
+        r = self.volver(cliente=Client(), token_ws=self.orden.webpay_token)
+        self.orden.refresh_from_db()
+        self.assertRedirects(r, reverse("orders:public-checkout-success", args=[self.orden.codigo]))
+        self.assertEqual(self.orden.estado, "pagada")
+        self.assertEqual((self.orden.authorization_code, self.orden.card_last4), ("1213", "6623"))
+        self.assertEqual(self.orden.tickets.count(), 2)
+        self.assertIn(str(self.orden.codigo), mail.outbox[0].body)
+
+    def test_recargar_no_duplica(self):
+        self.aprobar(self.orden)
+        for _ in range(3):
+            r = self.volver(token_ws=self.orden.webpay_token)
+            self.assertRedirects(r, reverse("orders:public-checkout-success", args=[self.orden.codigo]))
+        self.assertEqual((Orden.objects.count(), Ticket.objects.count(), len(mail.outbox)), (1, 2, 1))
+
+    def test_confirmar_dos_veces_emite_una(self):
+        copia = Orden.objects.get()
+        self.assertTrue(finalizar_pago_y_generar_codigo(self.orden, medio_pago="webpay"))
+        self.assertFalse(finalizar_pago_y_generar_codigo(copia, medio_pago="webpay"))
+        self.assertEqual(Ticket.objects.count(), 2)
+
+    def test_si_ya_estaba_confirmado_consulta_el_estado(self):
+        self.aprobar(self.orden)
+        self.webpay.status.return_value = self.webpay.commit.return_value
+        self.webpay.commit.side_effect = RuntimeError("ya confirmada")
+        with self.assertLogs("orders.views_public", "WARNING"):
+            self.volver(token_ws=self.orden.webpay_token)
+        self.assertEqual(self.orden.tickets.count(), 2)
+
+    def test_monto_u_orden_distintos_no_emiten(self):
+        for cambio in [{"amount": 1}, {"buy_order": "OTRA"}]:
+            with self.subTest(cambio=cambio), self.assertLogs("orders.views_public", "ERROR"):
+                self.aprobar(self.orden, **cambio)
+                r = self.volver(token_ws=self.orden.webpay_token)
+                self.assertContains(r, f"#{self.orden.id}")
+        self.assertEqual(Ticket.objects.count(), 0)
+
+    def test_rechazado(self):
+        self.aprobar(self.orden, response_code=-1, status="FAILED")
+        r = self.volver(token_ws=self.orden.webpay_token)
+        self.orden.refresh_from_db()
+        self.assertContains(r, "rechazado")
+        self.assertEqual((self.orden.estado, Ticket.objects.count()), ("rechazada", 0))
+
+    def test_anulado_por_la_persona(self):
+        for metodo in ["get", "post"]:
+            r = self.volver(metodo, TBK_TOKEN=self.orden.webpay_token, TBK_ORDEN_COMPRA=self.orden.buy_order)
+            self.assertContains(r, "Anulaste el pago")
+            self.assertContains(r, "Reintentar")
+        self.orden.refresh_from_db()
+        self.assertEqual(self.orden.estado, "anulada")
+        self.webpay.commit.assert_not_called()
+
+    def test_tiempo_agotado(self):
+        self.assertContains(self.volver(TBK_ORDEN_COMPRA=self.orden.buy_order), "Se acabó el tiempo")
+
+    def test_token_desconocido(self):
+        self.assertContains(self.volver(token_ws="inventado"), "No encontramos la compra")
+        self.webpay.commit.assert_not_called()
+
+    def test_anular_no_afecta_una_orden_pagada(self):
+        finalizar_pago_y_generar_codigo(self.orden, medio_pago="webpay")
+        self.volver(TBK_TOKEN=self.orden.webpay_token)
+        self.orden.refresh_from_db()
+        self.assertEqual(self.orden.estado, "pagada")
+
+
+class PrivacidadDeOrdenesTests(ComprasTestCase):
+    def test_el_numero_de_orden_no_abre_nada(self):
+        orden = self.orden_pagada((self.general, 1))
+        for url in [f"/orders/public/checkout/success/{orden.id}/", f"/orders/public/checkout/{orden.id}/pdf/"]:
+            self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_el_enlace_secreto_si(self):
+        orden = self.orden_pagada((self.general, 1))
+        self.assertContains(
+            self.client.get(reverse("orders:public-checkout-success", args=[orden.codigo])), "comprador@x.cl"
+        )
+        pdf = self.client.get(reverse("orders:public-order-pdf", args=[orden.codigo]))
+        self.assertTrue(pdf.content.startswith(b"%PDF"))
+
+    def test_una_orden_sin_pagar_no_se_muestra(self):
+        self.pagar((self.general, 1))
+        codigo = Orden.objects.get().codigo
+        for vista in ["public-checkout-success", "public-order-pdf"]:
+            self.assertEqual(self.client.get(reverse(f"orders:{vista}", args=[codigo])).status_code, 404)
+
+    def test_el_nombre_del_perfil_no_inserta_codigo(self):
+        self.client.force_login(self.sin_rol)
+        self.sin_rol.first_name = "</script><script>alert(1)</script>"
+        self.sin_rol.save()
+        r = self.client.get(reverse("orders:public-checkout-step3", args=["feria"]))
+        self.assertNotContains(r, "<script>alert(1)")
+
+
+class ValidadorTests(ComprasTestCase):
+    def setUp(self):
+        super().setUp()
+        self.ticket = self.orden_pagada((self.general, 1)).tickets.get()
+
+    def validar(self, user, code=None):
+        self.client.logout()
+        if user:
+            self.client.force_login(user)
+        return self.client.post(reverse("orders:validate", args=[code or self.ticket.code]))
+
+    def test_entra_una_vez(self):
+        self.assertEqual(self.validar(self.staff).status_code, 200)
+        r = self.validar(self.staff)
+        self.assertEqual((r.status_code, r.json()["error"]), (409, "ALREADY_USED"))
+
+    def test_anulado_no_entra(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse("orders:ticket-cancel", args=[self.ticket.id]))
+        self.assertEqual(self.validar(self.staff).json()["error"], "CANCELLED")
+        self.assertEqual(ValidationLog.objects.first().result, "CANCELLED")
+
+    def test_al_reemitir_solo_entra_el_nuevo(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse("orders:ticket-reissue", args=[self.ticket.id]))
+        self.ticket.refresh_from_db()
+        self.assertFalse(self.validar(self.staff).json()["ok"])
+        self.assertTrue(self.validar(self.staff, self.ticket.replaced_by.code).json()["ok"])
+
+    def test_sin_permiso_no_valida(self):
+        for user in [None, self.sin_rol]:
+            r = self.validar(user)
+            self.assertEqual((r.status_code, r.json()["error"]), (403, "NO_ACCESS"))
+        r = self.validar(self.admin_b)
+        self.assertEqual(r.json(), {"ok": False, "error": "ACCOUNT_MISMATCH"})
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.estado, "disponible")
+
+    def test_orden_sin_pagar_no_entra(self):
+        Orden.objects.update(estado="devuelta")
+        self.assertEqual(self.validar(self.staff).json()["error"], "ORDER_NOT_PAID")
+
+    def test_un_qr_cualquiera_no_da_error(self):
+        self.assertEqual(self.validar(self.staff, "hola").status_code, 404)
+
+
+class PanelTests(ComprasTestCase):
+    def test_crear_orden_con_datos_invalidos(self):
+        self.client.force_login(self.admin)
+        campo = f"cantidad_{self.general.id}"
+        base = {"evento": self.evento.id, "email": "a@x.cl"}
+        for datos in [{}, base, {**base, campo: "-1"}, {**base, campo: "x"}, {**base, campo: "999"}, {**base, campo: "1", "email": ""}]:
+            with self.subTest(datos=datos):
+                self.assertEqual(self.client.post(reverse("orders:create"), datos).status_code, 302)
+                self.assertEqual(Orden.objects.count(), 0)
+        self.client.post(reverse("orders:create"), {**base, campo: "2", f"cantidad_{self.vip.id}": ""})
+        orden = Orden.objects.get()
+        self.assertEqual((orden.estado, orden.medio_pago, orden.tickets.count()), ("pagada", "manual", 2))
+        self.assertContains(self.client.get(reverse("orders:detail", args=[orden.id])), "Creada en el panel")
+
+    def test_reporte_financiero_solo_de_la_cuenta(self):
+        url = reverse("orders:event-financial-report", args=[self.evento.id])
+        self.assertEqual(self.client.get(url).status_code, 302)
+        for user, esperado in [(self.sin_rol, 302), (self.admin_b, 404), (self.admin, 200)]:
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(url).status_code, esperado)
+
+    def test_reporte_financiero_usa_lo_cobrado(self):
+        DiscountCode.objects.create(
+            cuenta=self.cuenta, evento=self.evento, nombre="d", codigo="D", monto_descuento=5000
+        )
+        self.orden_pagada((self.general, 2), promo_code="D")
+        self.general.precio = 99000
+        self.general.save()
+        self.client.force_login(self.admin)
+        c = self.client.get(reverse("orders:event-financial-report", args=[self.evento.id])).context
+        self.assertEqual((c["total_bruto"], c["descuentos_totales"], c["total_neto"]), (30000, 5000, 25000))

@@ -1,0 +1,13 @@
+{% autoescape off %}Hola {{ user.first_name }},
+
+Creaste una cuenta en Ticket-F con este correo. Confírmalo para ver tus tickets:
+
+{{ enlace }}
+
+El enlace dura {{ dias }} días y se abre con tu sesión iniciada.
+
+Si tú no creaste la cuenta, ignora este mensaje y no abras el enlace.
+
+Saludos,
+El equipo de Ticket-F
+{% endautoescape %}

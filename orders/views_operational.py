@@ -47,6 +47,7 @@ def ticket_reissue(request, ticket_id):
         evento=old.evento,
         tipo=old.tipo,
         asistente_email=old.asistente_email,
+        precio=old.precio,
     )
     old.replaced_by = new_t
     old.save(update_fields=["replaced_by"])

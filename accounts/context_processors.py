@@ -1,36 +1,15 @@
 # accounts/context_processors.py
-from .models import Cuenta, UsuarioRol
+from .utils import cuentas_del_usuario, get_current_cuenta
 
 def cuenta_activa(request):
     """
-    Entrega la cuenta activa en el contexto de templates.
-
-    - Primero intenta usar request.session['cuenta_activa_id'].
-    - Si no existe, toma la primera cuenta asociada al usuario (por UsuarioRol).
+    Entrega a los templates la cuenta activa y si el usuario trabaja en alguna.
     """
-    cuenta = None
-
     user = getattr(request, "user", None)
-    if user and user.is_authenticated:
-        # 1) Intentar desde la sesión
-        cuenta_id = request.session.get("cuenta_activa_id")
-        if cuenta_id:
-            try:
-                cuenta = Cuenta.objects.get(id=cuenta_id)
-            except Cuenta.DoesNotExist:
-                cuenta = None
+    if not user or not user.is_authenticated:
+        return {"cuenta_activa": None, "es_equipo": False}
 
-        # 2) Fallback: si no hay en sesión, mirar UsuarioRol
-        if cuenta is None:
-            rol = (
-                UsuarioRol.objects
-                .filter(usuario=user, activo=True)
-                .select_related("cuenta")
-                .first()
-            )
-            if rol:
-                cuenta = rol.cuenta
-                # Opcional: podrías guardar esto en sesión si quieres
-                # request.session["cuenta_activa_id"] = str(cuenta.id)
-
-    return {"cuenta_activa": cuenta}
+    return {
+        "cuenta_activa": get_current_cuenta(request),
+        "es_equipo": cuentas_del_usuario(user).exists(),
+    }

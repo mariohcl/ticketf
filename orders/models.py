@@ -9,17 +9,67 @@ from django.utils import timezone
 
 ESTADO_TICKET = [("disponible","Disponible"), ("quemado","Quemado"), ("anulado", "Anulado")]
 
+ESTADO_ORDEN = [
+    ("pendiente", "Pendiente"),
+    ("pagada", "Pagada"),
+    ("rechazada", "Rechazada"),
+    ("vencida", "Vencida"),
+    ("anulada", "Anulada"),
+    ("devuelta", "Devuelta"),
+]
+
+MEDIO_PAGO = [("webpay", "Webpay"), ("gratis", "Gratis"), ("manual", "Creada en el panel")]
+
+
 class Orden(models.Model):
+    # Va en los enlaces públicos: el número de orden se puede adivinar, este no
+    codigo = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     cuenta = models.ForeignKey(Cuenta, on_delete=models.CASCADE, related_name="ordenes")
     evento = models.ForeignKey(Evento, on_delete=models.PROTECT, related_name="ordenes")
     comprador_email = models.EmailField()
+    estado = models.CharField(max_length=12, choices=ESTADO_ORDEN, default="pendiente")
     created_at = models.DateTimeField(auto_now_add=True)
+
+    # Montos en pesos enteros, calculados en el servidor al crear la orden
+    subtotal = models.PositiveIntegerField(default=0)
+    descuento = models.PositiveIntegerField(default=0)
+    total = models.PositiveIntegerField(default=0)
+
+    # Código aplicado. usos_codigo: cuántos usos le descuenta esta orden
+    codigo_descuento = models.CharField(max_length=50, blank=True)
+    discount_code = models.ForeignKey(
+        "tickets.DiscountCode", null=True, blank=True, on_delete=models.SET_NULL, related_name="ordenes"
+    )
+    shared_code = models.ForeignKey(
+        "orders.SharedPurchaseCode", null=True, blank=True, on_delete=models.SET_NULL, related_name="ordenes_que_lo_usan"
+    )
+    usos_codigo = models.PositiveIntegerField(default=0)
+
+    # Pago. De la tarjeta solo se guardan los últimos 4 dígitos
+    medio_pago = models.CharField(max_length=10, choices=MEDIO_PAGO, blank=True)
+    pagada_en = models.DateTimeField(null=True, blank=True)
+    buy_order = models.CharField(max_length=26, unique=True, null=True, blank=True)
+    webpay_token = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    authorization_code = models.CharField(max_length=10, blank=True)
+    card_last4 = models.CharField(max_length=4, blank=True)
 
     class Meta:
         ordering = ("-created_at",)
 
     def __str__(self):
         return f"Orden #{self.id} · {self.evento.nombre}"
+
+
+class OrdenItem(models.Model):
+    """Lo que se pidió. Los tickets se emiten a partir de esto, cuando la orden se paga."""
+    orden = models.ForeignKey(Orden, on_delete=models.CASCADE, related_name="items")
+    tipo = models.ForeignKey(TipoTicket, on_delete=models.PROTECT, related_name="items_orden")
+    cantidad = models.PositiveIntegerField()
+    precio_unitario = models.PositiveIntegerField()
+
+    def __str__(self):
+        return f"{self.cantidad} × {self.tipo.nombre}"
+
 
 class Ticket(models.Model):
     orden = models.ForeignKey(Orden, on_delete=models.CASCADE, related_name="tickets")
@@ -30,6 +80,8 @@ class Ticket(models.Model):
     estado = models.CharField(max_length=20, choices=ESTADO_TICKET, default="disponible")
     used_at = models.DateTimeField(null=True, blank=True)
     asistente_email = models.EmailField(blank=True)
+    # Precio al momento de la compra, antes de descuentos
+    precio = models.PositiveIntegerField(default=0)
     replaced_by = models.OneToOneField("self",null=True,blank=True,on_delete=models.SET_NULL,related_name="replaces",
 )
 
@@ -42,6 +94,13 @@ class Ticket(models.Model):
 
     def __str__(self):
         return f"{self.tipo.nombre} · {self.code}"
+
+    def es_de(self, user) -> bool:
+        """Es suyo si lo compró o le llegó a su correo, y demostró que ese correo es suyo."""
+        if not user.is_authenticated or not user.email_verificado:
+            return False
+        correos = {self.asistente_email.lower(), self.orden.comprador_email.lower()}
+        return user.email.lower() in correos
 
 
 class TicketActionLog(models.Model):
@@ -90,6 +149,7 @@ RESULT = [
     ('ALREADY_USED', 'ALREADY_USED'),
     ('NOT_FOUND', 'NOT_FOUND'),
     ('DENIED', 'DENIED'),
+    ('CANCELLED', 'CANCELLED'),
 ]
 
 class ValidationLog(models.Model):

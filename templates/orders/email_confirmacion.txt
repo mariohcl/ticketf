@@ -1,0 +1,15 @@
+{% autoescape off %}Hola,
+
+Tu compra para {{ orden.evento.nombre }} está lista.
+
+Orden: #{{ orden.id }}
+Total: ${{ orden.total }}
+
+Mira y descarga tus tickets aquí:
+{{ enlace }}
+
+Guarda este correo y no lo compartas: quien tenga el enlace puede ver tus tickets.
+
+Saludos,
+El equipo de Ticket-F
+{% endautoescape %}

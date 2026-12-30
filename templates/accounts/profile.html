@@ -30,7 +30,15 @@
   <!-- ============================= -->
   {% if active_tab == 'tickets' %}
   
-    {% if tickets %}
+    {% if not user.email_verificado %}
+      <div class="alert alert-warning">
+        <p>Para ver tus tickets, confirma que <strong>{{ user.email }}</strong> es tu correo.</p>
+        <form method="post" action="{% url 'accounts:reenviar_verificacion' %}">
+          {% csrf_token %}
+          <button class="btn btn-primary btn-sm">Enviarme el correo</button>
+        </form>
+      </div>
+    {% elif tickets %}
       <div class="list-group">
         {% for t in tickets %}
           <div class="list-group-item py-4 block-ticket">

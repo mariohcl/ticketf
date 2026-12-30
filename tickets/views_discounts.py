@@ -1,21 +1,10 @@
 # tickets/views_discounts.py
-from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect, get_object_or_404
 from django import forms
-from accounts.models import Cuenta           # <— usamos el modelo directo
+from accounts.utils import get_current_cuenta, require_role
 from events.models import Evento
 from tickets.models import TipoTicket, DiscountCode
 from django.contrib import messages
-
-# Fallback para resolver la cuenta actual SIN depender de accounts.utils
-def _current_account(request):
-    cid = request.session.get("cuenta_id")
-    if cid:
-        c = Cuenta.objects.filter(id=cid).first()
-        if c:
-            return c
-    # Fallback: si el usuario solo tiene una, o toma la primera activa
-    return Cuenta.objects.first()
 
 class DiscountForm(forms.ModelForm):
     class Meta:
@@ -42,15 +31,15 @@ class DiscountForm(forms.ModelForm):
         self.fields["activo"].widget.attrs.update({"class": "form-check-input"})
 
 
-@login_required
+@require_role("admin", "staff")
 def discounts_list(request):
-    cuenta = _current_account(request)
+    cuenta = get_current_cuenta(request)
     qs = DiscountCode.objects.filter(cuenta=cuenta).select_related("evento", "tipo_ticket")
     return render(request, "tickets/discounts_list.html", {"cuenta": cuenta, "items": qs})
 
-@login_required
+@require_role("admin", "staff")
 def discounts_create(request):
-    cuenta = _current_account(request)
+    cuenta = get_current_cuenta(request)
 
     form = DiscountForm(request.POST or None)
     form.fields["evento"].queryset = Evento.objects.filter(cuenta=cuenta)
@@ -69,9 +58,9 @@ def discounts_create(request):
 
     return render(request, "tickets/discounts_form.html", {"cuenta": cuenta, "form": form})
 
-@login_required
+@require_role("admin", "staff")
 def discounts_edit(request, pk):
-    cuenta = _current_account(request)
+    cuenta = get_current_cuenta(request)
     descuento = get_object_or_404(DiscountCode, pk=pk, cuenta=cuenta)
 
     form = DiscountForm(request.POST or None, instance=descuento)
@@ -96,9 +85,9 @@ def discounts_edit(request, pk):
         {"cuenta": cuenta, "form": form},
     )
 
-@login_required
+@require_role("admin", "staff")
 def discounts_delete(request, pk):
-    cuenta = _current_account(request)
+    cuenta = get_current_cuenta(request)
     descuento = get_object_or_404(DiscountCode, pk=pk, cuenta=cuenta)
 
     if request.method == "POST":

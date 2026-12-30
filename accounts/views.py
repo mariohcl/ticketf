@@ -1,15 +1,16 @@
 from django.contrib.auth import login
 from django.contrib.auth.views import LoginView as DjangoLoginView, LogoutView as DjangoLogoutView
-from django.views import View
+from django.contrib.auth.views import PasswordResetConfirmView as DjangoPasswordResetConfirmView
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
-from django.core.mail import send_mail
-from django.template.loader import render_to_string
-from django.conf import settings
+from django.views.decorators.http import require_POST
+from django.db.models import Q
 from django.http import JsonResponse
 from .forms import SignupForm, ProfileForm
 from .models import Profile
+from .utils import get_current_cuenta, require_role
+from .verificacion import enviar_verificacion, token_corresponde
 from django.contrib.auth import get_user_model
 from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
@@ -17,7 +18,6 @@ from orders.models import Ticket
 from django.urls import reverse
 from django.http import Http404
 from django.shortcuts import render, get_object_or_404, redirect
-from .models import Cuenta, UsuarioRol
 from django.core.exceptions import PermissionDenied
 
 
@@ -37,29 +37,11 @@ class LoginView(DjangoLoginView):
 class LogoutView(DjangoLogoutView):
     pass
 
-class RegisterForm(forms.ModelForm):
-    password = forms.CharField(label="Contraseña", widget=forms.PasswordInput)
-    class Meta:
-        model = User
-        fields = ["email"]
-    def save(self, commit=True):
-        user = super().save(commit=False)
-        user.set_password(self.cleaned_data["password"])
-        if commit:
-            user.save()
-        return user
-
-class RegisterView(View):
-    def get(self, request):
-        return render(request, "accounts/register.html", {"form": RegisterForm()})
-    def post(self, request):
-        form = RegisterForm(request.POST)
-        if form.is_valid():
-            user = form.save()
-            login(request, user)
-            return redirect("public:home")
-        return render(request, "accounts/register.html", {"form": form})
-
+class PasswordResetConfirmView(DjangoPasswordResetConfirmView):
+    def form_valid(self, form):
+        # Llegó con el enlace que mandamos a su correo: eso demuestra que es suyo
+        self.user.email_verificado = True
+        return super().form_valid(form)
 
 
 def register(request):
@@ -80,7 +62,7 @@ def register(request):
             )
 
             # Crear perfil con TODOS los datos
-            profile = Profile.objects.create(
+            Profile.objects.create(
                 user=user,
                 nombres=form.cleaned_data["nombres"],
                 apellido1=form.cleaned_data["apellido1"],
@@ -99,20 +81,10 @@ def register(request):
                 recibe_novedades=form.cleaned_data.get("recibe_novedades", False),
             )
 
-            # (Aquí sigue igual tu envío de correo de bienvenida, etc.)
-            try:
-                ctx = {"user": user, "profile": profile}
-                subject = "Creaste tu cuenta en [NOMBRE-SITIO]"
-                message = render_to_string("accounts/email_welcome.txt", ctx)
-                send_mail(
-                    subject,
-                    message,
-                    getattr(settings, "DEFAULT_FROM_EMAIL", None),
-                    [email],
-                    fail_silently=True,
-                )
-            except Exception:
-                pass
+            enviar_verificacion(request, user)
+            messages.success(
+                request, f"Tu cuenta está lista. Te enviamos un correo a {email} para confirmarlo."
+            )
 
             login(request, user)
             return redirect("accounts:profile")
@@ -120,6 +92,38 @@ def register(request):
         form = SignupForm()
 
     return render(request, "accounts/register.html", {"form": form})
+
+
+def _tickets_de(user):
+    """Sus tickets, solo si confirmó el correo: cualquiera puede registrarse con uno ajeno."""
+    if not user.email_verificado:
+        return Ticket.objects.none()
+    return Ticket.objects.filter(
+        Q(orden__comprador_email__iexact=user.email) | Q(asistente_email__iexact=user.email)
+    ).select_related("evento", "tipo", "orden")
+
+
+@login_required
+def verificar_correo(request, token):
+    # Exige la sesión de esa misma cuenta y un clic: que un antivirus de correo
+    # abra el enlace no basta para confirmar
+    valido = token_corresponde(token, request.user)
+    if valido and request.method == "POST":
+        request.user.email_verificado = True
+        request.user.save(update_fields=["email_verificado"])
+        messages.success(request, "Tu correo quedó confirmado.")
+        return redirect(f"{reverse('accounts:profile')}?tab=tickets")
+    return render(request, "accounts/verificar_correo.html", {"valido": valido})
+
+
+@require_POST
+@login_required
+def reenviar_verificacion(request):
+    if request.user.email_verificado or enviar_verificacion(request, request.user):
+        messages.success(request, f"Te enviamos un correo a {request.user.email}.")
+    else:
+        messages.error(request, "No pudimos enviar el correo. Intenta más tarde.")
+    return redirect(f"{reverse('accounts:profile')}?tab=tickets")
 
 
 @login_required
@@ -133,8 +137,7 @@ def profile_view(request):
         },
     )
 
-    # Tickets comprados por este usuario (ajusta "orden" si tu FK se llama distinto)
-    tickets = Ticket.objects.filter(orden__comprador_email=request.user.email)
+    tickets = _tickets_de(request.user)
 
     # Tab activo: 'tickets' o 'datos'
     active_tab = request.GET.get("tab", "datos")
@@ -212,7 +215,7 @@ def profile_tabs(request):
 
 @login_required
 def user_tickets(request):
-    tickets = Ticket.objects.filter(order__comprador_email=request.user.email)
+    tickets = _tickets_de(request.user)
     return render(request, "accounts/user_tickets.html", {"tickets": tickets})
 
 
@@ -222,63 +225,22 @@ def user_ticket_detail(request, ticket_id):
     ticket = get_object_or_404(Ticket, id=ticket_id)
 
     # Seguridad: ticket debe pertenecer al usuario
-    if ticket.orden.comprador_email != request.user.email:
+    if not ticket.es_de(request.user):
         raise Http404("No tienes acceso a este ticket.")
 
     return render(request, "accounts/user_ticket_detail.html", {"ticket": ticket})
 
 
 
-def _get_cuenta_activa(request):
-    user = getattr(request, "user", None)
-    if not user or not user.is_authenticated:
-        return None
-
-    # 1) Intentar desde la sesión
-    cuenta_id = request.session.get("cuenta_activa_id")
-    if cuenta_id:
-        try:
-            return Cuenta.objects.get(id=cuenta_id)
-        except Cuenta.DoesNotExist:
-            pass  # seguimos al fallback
-
-    # 2) Fallback: primer rol activo del usuario
-    rol = (
-        UsuarioRol.objects
-        .filter(usuario=user, activo=True)
-        .select_related("cuenta")
-        .first()
-    )
-    if rol:
-        cuenta = rol.cuenta
-        # opcional: guardamos en sesión para siguientes requests
-        request.session["cuenta_activa_id"] = str(cuenta.id)
-        return cuenta
-
-    return None
-
-def _es_admin_de_cuenta(request, cuenta):
-    if not request.user.is_authenticated:
-        return False
-    return UsuarioRol.objects.filter(
-        usuario=request.user,
-        cuenta=cuenta,
-        rol="admin",
-        activo=True,
-    ).exists()
-
-@login_required
+@require_role("superadmin", "admin")
 def account_plan(request):
-    cuenta = _get_cuenta_activa(request)
-    if not cuenta:
-        messages.error(request, "No hay una cuenta activa seleccionada.")
-        return redirect("accounts:select_account")
-
-    if not _es_admin_de_cuenta(request, cuenta) and not request.user.is_superuser:
-        messages.error(request, "No tienes permisos para gestionar el plan de esta cuenta.")
-        return redirect("accounts:admin_dashboard")
+    """El plan se ve aquí. Cambiarlo es cosa del superadmin."""
+    cuenta = get_current_cuenta(request)
 
     if request.method == "POST":
+        if not request.user.is_superuser:
+            raise PermissionDenied("El plan lo asigna Ticket-F.")
+
         action = request.POST.get("action")
 
         if action == "upgrade" and cuenta.plan == "basico":
@@ -287,7 +249,7 @@ def account_plan(request):
         if action == "downgrade" and cuenta.plan == "premium":
             cuenta.plan = "basico"
             cuenta.save()
-            messages.success(request, "Has vuelto al plan Básico.")
+            messages.success(request, "La cuenta volvió al plan Básico.")
             return redirect("accounts:admin_dashboard")
 
     context = {
@@ -298,24 +260,20 @@ def account_plan(request):
 
 
 
-@login_required
+@require_role("superadmin", "admin")
 def account_plan_checkout(request):
-    cuenta = _get_cuenta_activa(request)
-    if not cuenta:
-        messages.error(request, "No hay una cuenta activa seleccionada.")
-        return redirect("accounts:select_account")
+    if not request.user.is_superuser:
+        messages.info(request, "El plan Premium lo activa el equipo de Ticket-F.")
+        return redirect("accounts:account_plan")
 
-    if not _es_admin_de_cuenta(request, cuenta) and not request.user.is_superuser:
-        messages.error(request, "No tienes permisos para gestionar el plan de esta cuenta.")
-        return redirect("accounts:admin_dashboard")
-
+    cuenta = get_current_cuenta(request)
     if cuenta.plan == "premium":
         return redirect("accounts:account_plan")
 
     if request.method == "POST":
         cuenta.plan = "premium"
         cuenta.save()
-        messages.success(request, "¡Tu cuenta ahora es Premium!")
+        messages.success(request, f"{cuenta.nombre} ahora es Premium.")
         return redirect("accounts:admin_dashboard")
 
     context = {
@@ -325,16 +283,16 @@ def account_plan_checkout(request):
     return render(request, "accounts/account_plan_checkout.html", context)
 
 
-@login_required
+@require_role("superadmin", "admin")
 def premium_heatmap(request):
-    cuenta = _get_cuenta_activa(request)
-    if not cuenta or cuenta.plan != "premium":
+    cuenta = get_current_cuenta(request)
+    if cuenta.plan != "premium":
         raise PermissionDenied("Esta sección es solo para cuentas Premium.")
     return render(request, "accounts/premium_heatmap.html", {"cuenta": cuenta})
 
-@login_required
+@require_role("superadmin", "admin")
 def premium_reports(request):
-    cuenta = _get_cuenta_activa(request)
-    if not cuenta or cuenta.plan != "premium":
+    cuenta = get_current_cuenta(request)
+    if cuenta.plan != "premium":
         raise PermissionDenied("Esta sección es solo para cuentas Premium.")
     return render(request, "accounts/premium_reports.html", {"cuenta": cuenta})
