@@ -98,7 +98,7 @@ Se leen del archivo `.env`. Si el servidor ya define una variable, manda la del 
 | `HTTPS` | Obliga a usar HTTPS y cookies seguras | `True` si `DEBUG=False` |
 | `DETRAS_DE_PROXY` | `True` si Nginx o un balanceador recibe el HTTPS | `False` |
 | `SITIO_URL` | Dirección del sitio, para los enlaces de algunos correos | `http://127.0.0.1:8000` |
-| `CORREO_CONTACTO` | Correo que se muestra en el sitio y en las páginas legales | `soporte@ticket-f.cl` |
+| `CORREO_CONTACTO` | Correo que se muestra en el sitio y en las páginas legales. Vacío: no se muestra | — |
 | `HSTS_SEGUNDOS` | Tiempo que el navegador recuerda que el sitio es solo HTTPS. Cuando todo funcione, `31536000` | `3600` |
 | `HSTS_SUBDOMINIOS` | Aplica lo anterior a todos los subdominios | `False` |
 | `DOS_PASOS_OBLIGATORIO` | Exige verificación en dos pasos a los administradores | `True` si `DEBUG=False` |

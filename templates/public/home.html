@@ -26,6 +26,7 @@
 
 {% include "orders/_events_grid.html" %}
 
+{% if CORREO_CONTACTO %}
 <section class="wrap">
   <section class="banner">
     <h3>¿Eres organizador de eventos?</h3>
@@ -33,5 +34,6 @@
     <a href="mailto:{{ CORREO_CONTACTO }}">Contáctanos</a>
   </section>
 </section>
+{% endif %}
 
 {% endblock %}

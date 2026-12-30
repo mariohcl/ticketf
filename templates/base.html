@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>{% block title %}Ticket-F - www.ticket-f.cl{% endblock %}</title>
+    <title>{% block title %}Ticket-F{% endblock %}</title>
 
     {% load static %}
     <link rel="icon" type="image/png" href="{% static 'core/favicon.png' %}">
@@ -123,7 +123,7 @@
               </li>
 
               <li><a href="{% url 'orders:public-recuperar' %}">Recuperar mis entradas</a></li>
-              <li><a href="mailto:{{ CORREO_CONTACTO }}">Contacto</a></li>
+              {% if CORREO_CONTACTO %}<li><a href="mailto:{{ CORREO_CONTACTO }}">Contacto</a></li>{% endif %}
             </ul>
           </nav>
           

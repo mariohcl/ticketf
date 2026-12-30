@@ -59,7 +59,7 @@ if SECRET_KEY in CLAVES_DE_EJEMPLO:
 
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "127.0.0.1,localhost")
 
-# Direcciones completas desde donde se aceptan formularios, ej: https://ticket-f.cl
+# Direcciones completas desde donde se aceptan formularios, ej: https://tu-dominio.com
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 
 
@@ -228,7 +228,8 @@ SITIO_URL = (os.environ.get("SITIO_URL") or "http://127.0.0.1:8000").rstrip("/")
 DOS_PASOS_OBLIGATORIO = env_bool("DOS_PASOS_OBLIGATORIO", not DEBUG)
 
 # Correo que se muestra para contacto y para ejercer derechos sobre los datos
-CORREO_CONTACTO = os.environ.get("CORREO_CONTACTO") or "soporte@ticket-f.cl"
+# Vacío: el sitio no muestra un contacto
+CORREO_CONTACTO = os.environ.get("CORREO_CONTACTO", "")
 
 # Meses que se guarda el correo de los compradores después del evento
 MESES_CONSERVAR_DATOS = int(os.environ.get("MESES_CONSERVAR_DATOS") or 12)

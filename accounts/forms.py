@@ -16,63 +16,11 @@ def _validar_clave(form, campo, clave, user=None):
         form.add_error(campo, e)
 
 
-PAIS_CHOICES = [
-    ("", "— Selecciona —"),
-    ("CL", "Chile"),
-    ("AR", "Argentina"),
-    ("PE", "Perú"),
-    ("BR", "Brasil"),
-    ("US", "Estados Unidos"),
-    ("OTRO", "Otro"),
-]
-
-TIPO_DOC_CHOICES = [
-    ("RUT", "RUT"),
-    ("Pasaporte", "Pasaporte"),
-]
-
-
 class SignupForm(forms.Form):
-    # Nombres / apellidos
-    nombres = forms.CharField(label="Nombres", max_length=150)
-    apellido1 = forms.CharField(label="Apellido paterno", max_length=150)
-    apellido2 = forms.CharField(
-        label="Apellido materno", max_length=150, required=False
-    )
-
-    # Documento
-    tipo_doc = forms.ChoiceField(label="Tipo doc.", choices=TIPO_DOC_CHOICES)
-    numero_documento = forms.CharField(label="Número documento", max_length=50)
-
-    # Email
-    email = forms.EmailField(label="Email")
-    email2 = forms.EmailField(label="Confirmar email")
-
-    # Teléfono
-    telefono_movil = forms.CharField(
-        label="Teléfono móvil",
-        min_length=8,
-        help_text="Solo números, al menos 8 dígitos.",
-    )
-
-    # Ubicación
-    pais = forms.ChoiceField(label="País", choices=PAIS_CHOICES)
-    ciudad = forms.CharField(label="Ciudad", max_length=100)
-    comuna = forms.CharField(label="Comuna", max_length=100)
-    region = forms.CharField(label="Región", max_length=100, required=False)
-
-    # Empresa
-    empresa = forms.CharField(label="Empresa / Institución", max_length=200)
-    cargo = forms.CharField(label="Cargo", max_length=200)
-    rubro = forms.CharField(label="Rubro", max_length=200)
-
-    # Password
+    nombres = forms.CharField(label="Nombre y apellido", max_length=150)
+    email = forms.EmailField(label="Correo")
     password = forms.CharField(
         label="Contraseña",
-        widget=forms.PasswordInput,
-    )
-    password2 = forms.CharField(
-        label="Confirmar contraseña",
         widget=forms.PasswordInput,
     )
 
@@ -100,20 +48,11 @@ class SignupForm(forms.Form):
     def clean(self):
         cleaned = super().clean()
 
-        email = cleaned.get("email")
-        email2 = cleaned.get("email2")
-        if email and email2 and email.lower() != email2.lower():
-            self.add_error("email2", "Los emails no coinciden.")
-
         pwd = cleaned.get("password")
-        pwd2 = cleaned.get("password2")
-        if pwd and pwd2 and pwd != pwd2:
-            self.add_error("password2", "Las contraseñas no coinciden.")
-        elif pwd:
+        if pwd:
             _validar_clave(self, "password", pwd, User(
-                email=email or "",
+                email=cleaned.get("email") or "",
                 first_name=cleaned.get("nombres") or "",
-                last_name=cleaned.get("apellido1") or "",
             ))
 
         return cleaned

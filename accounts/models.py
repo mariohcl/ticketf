@@ -98,7 +98,7 @@ class Profile(models.Model):
 
     # Datos personales
     nombres = models.CharField(max_length=150)
-    apellido1 = models.CharField("Apellido paterno", max_length=150)
+    apellido1 = models.CharField("Apellido paterno", max_length=150, blank=True)
     apellido2 = models.CharField("Apellido materno", max_length=150, blank=True)
 
     # Documento
@@ -106,7 +106,7 @@ class Profile(models.Model):
     numero_documento = models.CharField(max_length=50, blank=True)
 
     # Contacto
-    telefono_movil = models.CharField(max_length=30)
+    telefono_movil = models.CharField(max_length=30, blank=True)
     pais = models.CharField(max_length=2, default="CL")
     region = models.CharField(max_length=100, blank=True)
     ciudad = models.CharField(max_length=100, blank=True)
@@ -125,7 +125,7 @@ class Profile(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        return f"{self.nombres} {self.apellido1} ({self.user.email})"
+        return f"{f'{self.nombres} {self.apellido1}'.strip()} ({self.user.email})"
 
 
 

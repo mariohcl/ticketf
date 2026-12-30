@@ -259,45 +259,6 @@ class ValidationLog(models.Model):
         ordering = ('-created_at',)
 
 
-class PromoCode(models.Model):
-    TIPOS = [
-        ('percent', 'Porcentaje'),
-        ('fixed', 'Monto fijo'),
-    ]
-
-    cuenta = models.ForeignKey("accounts.Cuenta", on_delete=models.CASCADE, related_name="promocodes")
-    evento = models.ForeignKey("events.Evento", on_delete=models.CASCADE, related_name="promocodes")
-    codigo = models.CharField(max_length=50, unique=True)
-    tipo = models.CharField(max_length=10, choices=TIPOS)
-    valor = models.PositiveIntegerField(help_text="Porcentaje o monto fijo en CLP según tipo.")
-    usos_maximos = models.PositiveIntegerField(default=1)
-    usos_actuales = models.PositiveIntegerField(default=0)
-    activo = models.BooleanField(default=True)
-    valido_desde = models.DateField(null=True, blank=True)
-    valido_hasta = models.DateField(null=True, blank=True)
-
-    def __str__(self):
-        return f"{self.codigo} ({self.evento.nombre})"
-
-    @property
-    def disponible(self):
-        """Retorna True si puede usarse."""
-        hoy = timezone.localdate()
-        if not self.activo:
-            return False
-        if self.valido_desde and hoy < self.valido_desde:
-            return False
-        if self.valido_hasta and hoy > self.valido_hasta:
-            return False
-        if self.usos_actuales >= self.usos_maximos:
-            return False
-        return True
-
-    def registrar_uso(self):
-        """Incrementa usos cuando una orden pagada lo aplica."""
-        self.usos_actuales = models.F('usos_actuales') + 1
-        self.save(update_fields=['usos_actuales'])
-
 def generate_shared_code():
     return str(uuid.uuid4())
 

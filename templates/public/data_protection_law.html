@@ -42,10 +42,10 @@
 
 <h2>4. Cómo ejercitar tus derechos</h2>
 <p>
-  Puedes ejercer tus derechos enviando un correo a 
-  <a href="mailto:{{ CORREO_CONTACTO }}">{{ CORREO_CONTACTO }}</a> 
+  Desde tu perfil puedes descargar, corregir y eliminar tus datos.
+  {% if CORREO_CONTACTO %}Para lo demás, escribe a <a href="mailto:{{ CORREO_CONTACTO }}">{{ CORREO_CONTACTO }}</a>
   indicando tu nombre completo, medio de contacto y el derecho que deseas ejercer.
-  Podremos solicitarte información adicional para verificar tu identidad.
+  Podremos solicitarte información adicional para verificar tu identidad.{% else %}Ticket-F es un proyecto de demostración y no tiene un correo de contacto.{% endif %}
 </p>
 
 <h2>5. Reclamos ante la autoridad</h2>

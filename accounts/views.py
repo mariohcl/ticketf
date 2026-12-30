@@ -84,25 +84,11 @@ def register(request):
                 email=email,
                 password=form.cleaned_data["password"],
                 first_name=form.cleaned_data["nombres"],
-                last_name=form.cleaned_data["apellido1"],
             )
 
-            # Crear perfil con TODOS los datos
             Profile.objects.create(
                 user=user,
                 nombres=form.cleaned_data["nombres"],
-                apellido1=form.cleaned_data["apellido1"],
-                apellido2=form.cleaned_data.get("apellido2") or "",
-                tipo_doc=form.cleaned_data.get("tipo_doc") or "",
-                numero_documento=form.cleaned_data.get("numero_documento") or "",
-                telefono_movil=form.cleaned_data["telefono_movil"],
-                pais=form.cleaned_data["pais"],
-                region=form.cleaned_data.get("region") or "",
-                ciudad=form.cleaned_data["ciudad"],
-                comuna=form.cleaned_data.get("comuna") or "",
-                empresa=form.cleaned_data.get("empresa") or "",
-                cargo=form.cleaned_data.get("cargo") or "",
-                rubro=form.cleaned_data.get("rubro") or "",
                 acepta_terminos=form.cleaned_data["acepta_terminos"],
                 recibe_novedades=form.cleaned_data.get("recibe_novedades", False),
             )

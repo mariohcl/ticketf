@@ -43,6 +43,14 @@ class PantallasTests(BaseTestCase):
             with self.subTest(vista=vista):
                 self.assertEqual(self.client.get(reverse(vista)).status_code, 200)
 
+    def test_el_contacto_solo_aparece_si_existe(self):
+        paginas = [reverse(v) for v in ("public:home", "public:privacy_policy", "public:terms_of_use", "public:data_protection_law")]
+        for url in paginas:
+            with self.settings(CORREO_CONTACTO=""):
+                self.assertNotContains(self.client.get(url), "mailto:")
+            with self.settings(CORREO_CONTACTO="hola@ejemplo.cl"):
+                self.assertContains(self.client.get(url), "mailto:hola@ejemplo.cl")
+
     def test_los_formularios_conservan_sus_fechas(self):
         """En español, Django escribiría 30/12/2026 y el navegador mostraría el campo vacío."""
         self.client.force_login(self.admin)

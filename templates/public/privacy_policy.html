@@ -21,7 +21,7 @@
 
 <h2>2. Datos que recopilamos</h2>
 <ul>
-  <li><strong>Datos de cuenta:</strong> nombre, apellidos, empresa, cargo, país, ciudad, correo electrónico, contraseña cifrada.</li>
+  <li><strong>Datos de cuenta:</strong> nombre, correo electrónico y contraseña cifrada. En tu perfil puedes agregar teléfono, ubicación, empresa y cargo.</li>
   <li><strong>Datos de compra:</strong> eventos que compras, tipo y cantidad de tickets, nombre y correo de quien compra y de quien asiste, patente si compras estacionamiento, medio de pago, estado de la transacción y los últimos 4 dígitos de la tarjeta. Nunca recibimos el número completo: el pago se hace en Webpay.</li>
   <li><strong>Datos técnicos:</strong> dirección IP, navegador, sistema operativo, identificadores de sesión y preferencias de cookies.</li>
   <li><strong>Datos de comunicación:</strong> mensajes que nos envías a través de formularios de contacto o soporte.</li>
@@ -40,8 +40,8 @@
 <h2>4. Base legal para el tratamiento</h2>
 <p>
   Tratamos tus datos de acuerdo con la normativa chilena sobre protección de datos 
-  personales (Ley N.º 19.628 y sus modificaciones, y la nueva Ley N.º 21.719 cuando
-  entre plenamente en vigencia).
+  personales (Ley N.º 19.628 y sus modificaciones, y la Ley N.º 21.719,
+  vigente desde el 1 de diciembre de 2026).
 </p>
 <p>Las principales bases de licitud que utilizamos son:</p>
 <ul>
@@ -81,8 +81,8 @@
   <li><strong>Portabilidad:</strong> solicitar una copia estructurada de tus datos cuando corresponda.</li>
 </ul>
 <p>
-  Desde tu perfil puedes descargar tus datos y eliminar tu cuenta. Para lo demás, escribe a 
-  <a href="mailto:{{ CORREO_CONTACTO }}">{{ CORREO_CONTACTO }}</a>.
+  Desde tu perfil puedes descargar tus datos y eliminar tu cuenta.
+  {% if CORREO_CONTACTO %}Para lo demás, escribe a <a href="mailto:{{ CORREO_CONTACTO }}">{{ CORREO_CONTACTO }}</a>.{% else %}Ticket-F es un proyecto de demostración y no tiene un correo de contacto.{% endif %}
 </p>
 
 <h2>8. Seguridad</h2>

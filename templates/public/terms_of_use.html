@@ -72,8 +72,7 @@
 
 <h2>9. Contacto</h2>
 <p>
-  Para consultas sobre estos términos, escríbenos a 
-  <a href="mailto:{{ CORREO_CONTACTO }}">{{ CORREO_CONTACTO }}</a>.
+  {% if CORREO_CONTACTO %}Para consultas sobre estos términos, escríbenos a <a href="mailto:{{ CORREO_CONTACTO }}">{{ CORREO_CONTACTO }}</a>.{% else %}Ticket-F es un proyecto de demostración y no tiene un correo de contacto.{% endif %}
 </p>
 
 <p class="text-muted mt-4">

@@ -9,11 +9,7 @@ from core.pruebas import CLAVE, BaseTestCase
 from orders.models import Orden
 from orders.services.checkout import finalizar_pago_y_generar_codigo
 
-REGISTRO = {
-    "nombres": "Ana", "apellido1": "Rojas", "tipo_doc": "RUT", "numero_documento": "11111111-1",
-    "telefono_movil": "912345678", "pais": "CL", "ciudad": "Santiago", "comuna": "Maipú",
-    "empresa": "E", "cargo": "C", "rubro": "R", "acepta_terminos": "on",
-}
+REGISTRO = {"nombres": "Ana Rojas", "acepta_terminos": "on"}
 
 
 class CuentasTests(BaseTestCase):
@@ -106,7 +102,7 @@ class RegistroTests(BaseTestCase):
 
     def registrar(self, clave=CLAVE):
         return self.client.post(reverse("accounts:register_normal"), {
-            **REGISTRO, "email": "ana@x.cl", "email2": "ana@x.cl", "password": clave, "password2": clave,
+            **REGISTRO, "email": "ana@x.cl", "password": clave,
         })
 
     def ve_sus_tickets(self):
@@ -125,6 +121,16 @@ class RegistroTests(BaseTestCase):
         for clave in ["1", "12345678", "password"]:
             self.assertEqual(self.registrar(clave).status_code, 200)
         self.assertFalse(User.objects.filter(email="ana@x.cl").exists())
+
+    def test_basta_nombre_correo_y_clave(self):
+        self.assertEqual(self.registrar().status_code, 302)
+        user = User.objects.get(email="ana@x.cl")
+        self.assertEqual((user.first_name, user.profile.nombres), ("Ana Rojas", "Ana Rojas"))
+        # Y puede guardar su perfil sin completar lo que nadie le pidió
+        r = self.client.post(reverse("accounts:profile"), {"nombres": "Ana R.", "pais": "CL"})
+        self.assertEqual(r.status_code, 302)
+        user.profile.refresh_from_db()
+        self.assertEqual(user.profile.nombres, "Ana R.")
 
     def test_un_solo_registro(self):
         self.assertRedirects(self.client.get(reverse("accounts:register")), reverse("accounts:register_normal"))
