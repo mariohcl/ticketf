@@ -27,6 +27,9 @@ class TipoTicket(models.Model):
     def __str__(self):
         return f"{self.nombre} · {self.evento.nombre}"
 
+    def tiene_ventas(self) -> bool:
+        return self.tickets.exists() or self.items_orden.exists()
+
     @property
     def precio_venta(self) -> int:
         """Lo que se cobra, en pesos enteros."""
@@ -67,7 +70,7 @@ class DiscountCode(models.Model):
     def disponible(self) -> bool:
         if not self.activo:
             return False
-        hoy = timezone.now().date()
+        hoy = timezone.localdate()
         if self.vigente_desde and hoy < self.vigente_desde:
             return False
         if self.vigente_hasta and hoy > self.vigente_hasta:

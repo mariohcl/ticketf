@@ -1,15 +1,15 @@
 # orders/views_reports.py
 import io
-from datetime import datetime
 from django.http import HttpResponse
 from django.template.loader import render_to_string
 from django.db.models import Count
-from django.db.models.functions import TruncDate
+from django.utils import timezone
 from xhtml2pdf import pisa
 
 from accounts.utils import get_current_cuenta, require_role
 from events.models import Evento
 from .models import Orden, Ticket
+from .views_analytics import resumen_tickets
 
 from django.db.models import Sum
 from django.shortcuts import get_object_or_404, render
@@ -22,47 +22,10 @@ def event_report_pdf(request, event_id):
 
     tickets = Ticket.objects.filter(evento=evento)
 
-    emitidos = tickets.count()
-    validados = tickets.filter(estado="quemado").count()
-    anulados = tickets.filter(estado="anulado").count() if "anulado" in [c[0] for c in Ticket._meta.get_field("estado").choices] else 0
-    asistencia = round((validados / emitidos * 100), 2) if emitidos else 0
-
-    # Distribución por tipo (emitidos)
-    tipos_data = list(
-        tickets.values("tipo__nombre")
-        .annotate(total=Count("id"))
-        .order_by("tipo__nombre")
-    )
-
-    # Validados por tipo
-    validados_por_tipo = list(
-        tickets.filter(estado="quemado")
-        .values("tipo__nombre")
-        .annotate(total=Count("id"))
-        .order_by("tipo__nombre")
-    )
-
-    # Validados por día (para tabla resumida)
-    validados_por_dia = list(
-        tickets.filter(estado="quemado", used_at__isnull=False)
-        .annotate(dia=TruncDate("used_at"))
-        .values("dia")
-        .annotate(total=Count("id"))
-        .order_by("dia")
-    )
-
     contexto = {
         "evento": evento,
-        "ahora": datetime.now(),
-        "resumen": {
-            "emitidos": emitidos,
-            "validados": validados,
-            "anulados": anulados,
-            "asistencia": asistencia,
-        },
-        "tipos_data": tipos_data,
-        "validados_por_tipo": validados_por_tipo,
-        "validados_por_dia": validados_por_dia,
+        "ahora": timezone.localtime(),
+        **resumen_tickets(tickets),
     }
 
     html = render_to_string("orders/event_report.html", contexto)

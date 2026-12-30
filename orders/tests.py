@@ -1,3 +1,6 @@
+import csv
+import datetime
+import io
 import json
 from datetime import timedelta
 from unittest import mock
@@ -9,6 +12,7 @@ from django.utils import timezone
 
 from core.pruebas import BaseTestCase
 from orders.models import Orden, SharedPurchaseCode, Ticket, ValidationLog
+from orders.services.acceso import registrar_ingreso
 from orders.services.checkout import crear_orden_pendiente, finalizar_pago_y_generar_codigo
 from tickets.models import DiscountCode, TipoTicket
 
@@ -366,3 +370,103 @@ class PanelTests(ComprasTestCase):
         self.client.force_login(self.admin)
         c = self.client.get(reverse("orders:event-financial-report", args=[self.evento.id])).context
         self.assertEqual((c["total_bruto"], c["descuentos_totales"], c["total_neto"]), (30000, 5000, 25000))
+
+
+class ReglasDeAccesoTests(ComprasTestCase):
+    """El evento dura del 10 al 12 de marzo de 2027."""
+
+    def setUp(self):
+        super().setUp()
+        self.evento.fecha_inicio = datetime.date(2027, 3, 10)
+        self.evento.fecha_termino = datetime.date(2027, 3, 12)
+        self.evento.save()
+
+    def ticket(self, **tipo):
+        t = TipoTicket.objects.create(evento=self.evento, nombre=f"T{TipoTicket.objects.count()}", precio=1, **tipo)
+        return self.orden_pagada((t, 1)).tickets.get()
+
+    def entrar(self, ticket, dia, hora=12):
+        momento = datetime.datetime(2027, 3, dia, hora, tzinfo=timezone.get_default_timezone())
+        with mock.patch("django.utils.timezone.now", return_value=momento):
+            return registrar_ingreso(Ticket.objects.select_related("tipo", "evento", "orden").get(pk=ticket.pk))
+
+    def test_dia_fijo(self):
+        t = self.ticket(access_policy="un_dia", valid_day=datetime.date(2027, 3, 11))
+        self.assertEqual(self.entrar(t, 10), "TOO_EARLY")
+        self.assertEqual(self.entrar(t, 12), "EXPIRED")
+        self.assertIsNone(self.entrar(t, 11))
+        self.assertEqual(self.entrar(t, 11, 15), "ALREADY_USED")
+
+    def test_un_dia_a_eleccion(self):
+        t = self.ticket(access_policy="un_dia", reentry_rule="ilimitado")
+        self.assertEqual(self.entrar(t, 9), "TOO_EARLY")
+        self.assertIsNone(self.entrar(t, 11))
+        self.assertIsNone(self.entrar(t, 11, 18))
+        self.assertEqual(self.entrar(t, 12), "ALREADY_USED")
+
+    def test_todos_los_dias_una_vez_por_dia(self):
+        t = self.ticket(access_policy="todos_los_dias")
+        for dia in (10, 11, 12):
+            self.assertIsNone(self.entrar(t, dia))
+            self.assertEqual(self.entrar(t, dia, 15), "ALREADY_USED")
+        self.assertEqual(self.entrar(t, 13), "EXPIRED")
+        t.refresh_from_db()
+        self.assertEqual((t.ingresos, t.used_at.astimezone().day), (3, 10))
+
+    def test_la_madrugada_es_del_dia_anterior(self):
+        t = self.ticket(access_policy="un_dia", valid_day=datetime.date(2027, 3, 11), reentry_rule="ilimitado")
+        self.assertIsNone(self.entrar(t, 11, 23))
+        self.assertIsNone(self.entrar(t, 12, 3))
+        self.assertEqual(self.entrar(t, 12, 6), "EXPIRED")
+
+    def test_evento_cancelado(self):
+        t = self.ticket()
+        self.evento.estado = "cancelado"
+        self.evento.save()
+        self.assertEqual(self.entrar(t, 10), "EVENT_CANCELLED")
+
+    def test_dos_lectores_a_la_vez(self):
+        t = self.ticket()
+        copias = [Ticket.objects.select_related("tipo", "evento", "orden").get(pk=t.pk) for _ in range(2)]
+        momento = datetime.datetime(2027, 3, 10, 12, tzinfo=timezone.get_default_timezone())
+        with mock.patch("django.utils.timezone.now", return_value=momento):
+            self.assertEqual([registrar_ingreso(c) for c in copias], [None, "ALREADY_USED"])
+
+
+class AnaliticaTests(ComprasTestCase):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.admin)
+        self.tickets = list(self.orden_pagada((self.general, 4)).tickets.all())
+
+    def url(self, vista):
+        return reverse(f"orders:{vista}", args=[self.evento.id])
+
+    def test_los_canvas_que_usa_el_script_existen(self):
+        import re
+        html = self.client.get(self.url("event-analytics")).content.decode()
+        usados = set(re.findall(r"getElementById\([\"'](chart\w+)", html))
+        self.assertTrue(usados)
+        for id_ in usados:
+            self.assertIn(f'<canvas id="{id_}"', html)
+
+    def test_la_asistencia_no_cuenta_los_anulados(self):
+        Ticket.objects.filter(pk=self.tickets[0].pk).update(estado="anulado")
+        Ticket.objects.filter(pk=self.tickets[1].pk).update(estado="quemado", used_at=timezone.now())
+        resumen = self.client.get(self.url("event-summary-data")).json()["resumen"]
+        self.assertEqual(resumen, {"emitidos": 4, "validados": 1, "anulados": 1, "asistencia": 33.33})
+        self.assertTrue(self.client.get(self.url("event-report-pdf")).content.startswith(b"%PDF"))
+
+    def test_fechas_mal_escritas_se_ignoran(self):
+        for fecha in ["hola", "2027-13-45", ""]:
+            for url in [reverse("orders:list"), self.url("orders-by-event"), self.url("event-summary-data")]:
+                with self.subTest(fecha=fecha, url=url):
+                    self.assertEqual(self.client.get(url, {"desde": fecha, "hasta": fecha}).status_code, 200)
+
+    def test_csv_con_valores_peligrosos(self):
+        self.general.nombre = '=1+1,"x"\nñ'
+        self.general.save()
+        crudo = b"".join(self.client.get(self.url("event-export-csv")).streaming_content).decode("utf-8-sig")
+        filas = list(csv.reader(io.StringIO(crudo)))
+        self.assertEqual({len(f) for f in filas}, {8})
+        self.assertEqual(filas[1][1], '\'=1+1,"x"\nñ')

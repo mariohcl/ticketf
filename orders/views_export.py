@@ -6,6 +6,18 @@ from accounts.utils import get_current_cuenta, require_role
 from events.models import Evento
 from .models import Ticket
 
+class _Eco:
+    """csv.writer escribe aquí; cada fila se devuelve para enviarla de inmediato."""
+    def write(self, valor):
+        return valor
+
+
+def _celda(valor):
+    """Excel ejecuta como fórmula lo que parte así: el apóstrofo lo deja como texto."""
+    texto = str(valor)
+    return "'" + texto if texto.startswith(("=", "+", "-", "@", "\t", "\r")) else texto
+
+
 @require_role("superadmin", "admin", "staff")
 def export_event_tickets_csv(request, event_id):
     cuenta = get_current_cuenta(request)
@@ -19,23 +31,24 @@ def export_event_tickets_csv(request, event_id):
     )
 
     def generate():
-        header = [
+        escritor = csv.writer(_Eco())
+        yield "\ufeff"  # para que Excel muestre bien las tildes
+        yield escritor.writerow([
             "ticket_id", "tipo_ticket", "comprador_email",
             "asistente_email", "estado", "used_at", "evento", "orden_id"
-        ]
-        yield ",".join(header) + "\n"
+        ])
         for t in tickets.iterator():
-            yield ",".join([
-                str(t.id),
+            yield escritor.writerow([_celda(v) for v in (
+                t.id,
                 t.tipo.nombre,
                 t.orden.comprador_email or "",
                 t.asistente_email or "",
                 t.estado,
                 localtime(t.used_at).isoformat() if t.used_at else "",
                 t.evento.nombre,
-                str(t.orden_id),
-            ]) + "\n"
+                t.orden_id,
+            )])
 
-    resp = StreamingHttpResponse(generate(), content_type="text/csv")
+    resp = StreamingHttpResponse(generate(), content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = f'attachment; filename="event_{evento.id}_tickets.csv"'
     return resp

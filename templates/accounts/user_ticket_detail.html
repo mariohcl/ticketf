@@ -9,8 +9,8 @@
 <p><strong>Estado:</strong> {{ ticket.estado }}</p>
 
 <p><strong>Usado:</strong>
-  {% if ticket.fecha_uso %}
-    {{ ticket.fecha_uso }}
+  {% if ticket.used_at %}
+    {{ ticket.used_at }}
   {% else %}
     No usado
   {% endif %}

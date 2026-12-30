@@ -8,7 +8,6 @@ from django import forms
 from django.forms import IntegerField
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import HttpResponse, JsonResponse
-from django.utils.timezone import now
 from django.views.decorators.http import require_http_methods
 from django.contrib.auth.decorators import login_required
 
@@ -18,7 +17,9 @@ from events.models import Evento
 from tickets.models import TipoTicket
 from .forms import CompradorForm
 from .models import Orden, OrdenItem, Ticket, ValidationLog
+from .services.acceso import registrar_ingreso
 from .services.checkout import finalizar_pago_y_generar_codigo
+from .utils import fecha_o_nada
 from django.http import HttpResponse, Http404
 from django.template.loader import render_to_string
 from xhtml2pdf import pisa
@@ -88,8 +89,8 @@ def order_list(request):
 
     # -------- Filtros --------
     q = (request.GET.get("q") or "").strip()
-    desde = request.GET.get("desde") or ""
-    hasta = request.GET.get("hasta") or ""
+    desde = fecha_o_nada(request.GET.get("desde"))
+    hasta = fecha_o_nada(request.GET.get("hasta"))
 
     if q:
         qs = qs.filter(
@@ -112,8 +113,8 @@ def order_list(request):
         "ordenes": page_obj.object_list,
         "page_obj": page_obj,
         "q": q,
-        "desde": desde,
-        "hasta": hasta,
+        "desde": desde.isoformat() if desde else "",
+        "hasta": hasta.isoformat() if hasta else "",
         "evento": None,  # para que el template pueda usarlo opcionalmente
     }
     return render(request, "orders/list.html", contexto)
@@ -242,26 +243,20 @@ def validate_ticket(request, code):
 
     datos = {"tipo": t.tipo.nombre, "evento": t.evento.nombre}
 
-    if t.estado == "anulado":
-        registrar('CANCELLED', t)
-        return JsonResponse({"ok": False, "error": "CANCELLED", **datos}, status=409)
-
-    if t.orden.estado != "pagada":
-        registrar('DENIED', t, 'ORDER_NOT_PAID')
-        return JsonResponse({"ok": False, "error": "ORDER_NOT_PAID", **datos}, status=409)
-
-    # Solo lo marca quien lo encuentra disponible: dos lectores a la vez no pasan dos personas
-    entro = Ticket.objects.filter(pk=t.pk, estado="disponible").update(estado="quemado", used_at=now())
-
-    if not entro:
-        t.refresh_from_db()
-        registrar('ALREADY_USED', t, 'REPEAT')
+    motivo = registrar_ingreso(t)
+    if motivo:
+        resultado = motivo if motivo in ("CANCELLED", "ALREADY_USED") else "DENIED"
+        registrar(resultado, t, motivo)
         return JsonResponse(
-            {"ok": False, "error": "ALREADY_USED", "used_at": t.used_at, **datos}, status=409
+            {
+                "ok": False, "error": motivo, "used_at": t.ultimo_ingreso or t.used_at,
+                "valid_day": t.tipo.valid_day or t.evento.fecha_inicio, **datos,
+            },
+            status=409,
         )
 
-    registrar('OK', t)
-    return JsonResponse({"ok": True, "code": str(t.code), **datos})
+    registrar('OK', t, 'REENTRY' if t.ingresos > 1 else '')
+    return JsonResponse({"ok": True, "code": str(t.code), "ingresos": t.ingresos, **datos})
 
 
 @require_role("admin","staff")

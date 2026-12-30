@@ -14,7 +14,7 @@ class Evento(models.Model):
     id = models.BigAutoField(primary_key=True)
     cuenta = models.ForeignKey(Cuenta, on_delete=models.CASCADE, related_name="eventos")
     nombre = models.CharField(max_length=160)
-    slug = models.SlugField(max_length=170)
+    slug = models.SlugField(max_length=170, unique=True)
     estado = models.CharField(max_length=15, choices=ESTADOS, default="borrador")
     fecha_inicio = models.DateField(null=True, blank=True)
     fecha_termino = models.DateField(null=True, blank=True)
@@ -32,12 +32,22 @@ class Evento(models.Model):
     objects = EventoQuerySet.as_manager()
 
     class Meta:
-        unique_together = ("cuenta", "slug")
         ordering = ("-creado_en",)
+
+    def _slug_libre(self):
+        """El slug va en la dirección pública, así que no se puede repetir en el sitio."""
+        base = slugify(self.nombre)[:160] or "evento"
+        slug, n = base, 2
+        while Evento.objects.filter(slug=slug).exclude(pk=self.pk).exists():
+            slug, n = f"{base}-{n}", n + 1
+        return slug
+
+    def tiene_ventas(self) -> bool:
+        return self.ordenes.exists()
 
     def save(self, *args, **kwargs):
         if not self.slug:
-            self.slug = slugify(self.nombre)[:170]
+            self.slug = self._slug_libre()
         super().save(*args, **kwargs)
 
     def __str__(self): return f"{self.nombre} ({self.cuenta.nombre})"

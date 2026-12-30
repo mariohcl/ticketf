@@ -78,7 +78,9 @@ class Ticket(models.Model):
     #code = models.CharField(max_length=36, unique=True, db_index=True)  # UUID
     code = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     estado = models.CharField(max_length=20, choices=ESTADO_TICKET, default="disponible")
-    used_at = models.DateTimeField(null=True, blank=True)
+    used_at = models.DateTimeField(null=True, blank=True)  # primer ingreso
+    ultimo_ingreso = models.DateTimeField(null=True, blank=True)
+    ingresos = models.PositiveIntegerField(default=0)
     asistente_email = models.EmailField(blank=True)
     # Precio al momento de la compra, antes de descuentos
     precio = models.PositiveIntegerField(default=0)
@@ -192,7 +194,7 @@ class PromoCode(models.Model):
     @property
     def disponible(self):
         """Retorna True si puede usarse."""
-        hoy = timezone.now().date()
+        hoy = timezone.localdate()
         if not self.activo:
             return False
         if self.valido_desde and hoy < self.valido_desde:

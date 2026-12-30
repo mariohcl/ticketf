@@ -5,20 +5,17 @@ from django.http import JsonResponse
 from accounts.utils import get_current_cuenta, require_role
 from events.models import Evento
 from .models import Ticket
-from django.utils.dateparse import parse_date
+from .utils import fecha_o_nada
 
 
-# --- Vista principal del dashboard ---
-@require_role("superadmin", "admin", "staff")
-def event_summary(request, event_id):
-    cuenta = get_current_cuenta(request)
-    evento = get_object_or_404(Evento, pk=event_id, cuenta=cuenta)
-    tickets = Ticket.objects.filter(evento=evento)
-
+def resumen_tickets(tickets):
+    """Cifras de un conjunto de tickets. Las usan la analítica y el informe en PDF."""
     emitidos = tickets.count()
     validados = tickets.filter(estado="quemado").count()
-    anulados = tickets.filter(estado="anulado").count() if "anulado" in [c[0] for c in Ticket._meta.get_field("estado").choices] else 0
-    asistencia = round((validados / emitidos * 100), 2) if emitidos else 0
+    anulados = tickets.filter(estado="anulado").count()
+    # Un ticket anulado no es una persona que faltó
+    vigentes = emitidos - anulados
+    asistencia = round((validados / vigentes * 100), 2) if vigentes else 0
 
     tipos_data = list(tickets.values("tipo__nombre").annotate(total=Count("id")).order_by("tipo__nombre"))
     validados_por_tipo = list(
@@ -36,19 +33,17 @@ def event_summary(request, event_id):
     )
 
     # Comparativo: emitidos vs validados
-    emitidos_vs_validados = []
-    for tipo in tipos_data:
-        nombre = tipo["tipo__nombre"]
-        emitidos_count = tipo["total"]
-        validados_count = next((v["total"] for v in validados_por_tipo if v["tipo__nombre"] == nombre), 0)
-        emitidos_vs_validados.append({
-            "tipo": nombre,
-            "emitidos": emitidos_count,
-            "validados": validados_count,
-        })
+    validados_de = {v["tipo__nombre"]: v["total"] for v in validados_por_tipo}
+    emitidos_vs_validados = [
+        {
+            "tipo": t["tipo__nombre"],
+            "emitidos": t["total"],
+            "validados": validados_de.get(t["tipo__nombre"], 0),
+        }
+        for t in tipos_data
+    ]
 
-    contexto = {
-        "evento": evento,
+    return {
         "resumen": {
             "emitidos": emitidos,
             "validados": validados,
@@ -61,6 +56,13 @@ def event_summary(request, event_id):
         "emitidos_vs_validados": emitidos_vs_validados,
     }
 
+
+# --- Vista principal del dashboard ---
+@require_role("superadmin", "admin", "staff")
+def event_summary(request, event_id):
+    cuenta = get_current_cuenta(request)
+    evento = get_object_or_404(Evento, pk=event_id, cuenta=cuenta)
+    contexto = {"evento": evento, **resumen_tickets(Ticket.objects.filter(evento=evento))}
     return render(request, "orders/event_dashboard.html", contexto)
 
 
@@ -72,56 +74,18 @@ def event_summary_data(request, event_id):
     tickets = Ticket.objects.filter(evento=evento)
 
     # filtros de fecha
-    desde = parse_date(request.GET.get("desde"))
-    hasta = parse_date(request.GET.get("hasta"))
+    desde = fecha_o_nada(request.GET.get("desde"))
+    hasta = fecha_o_nada(request.GET.get("hasta"))
     if desde:
         tickets = tickets.filter(created_at__date__gte=desde)
     if hasta:
         tickets = tickets.filter(created_at__date__lte=hasta)
 
-    emitidos = tickets.count()
-    validados = tickets.filter(estado="quemado").count()
-    anulados = tickets.filter(estado="anulado").count() if "anulado" in [c[0] for c in Ticket._meta.get_field("estado").choices] else 0
-    asistencia = round((validados / emitidos * 100), 2) if emitidos else 0
-
-    tipos_data = list(tickets.values("tipo__nombre").annotate(total=Count("id")).order_by("tipo__nombre"))
-    validados_por_tipo = list(
-        tickets.filter(estado="quemado")
-        .values("tipo__nombre")
-        .annotate(total=Count("id"))
-        .order_by("tipo__nombre")
-    )
-    validados_por_dia = list(
-        tickets.filter(estado="quemado", used_at__isnull=False)
-        .annotate(dia=TruncDate("used_at"))
-        .values("dia")
-        .annotate(total=Count("id"))
-        .order_by("dia")
-    )
-
-    # Comparativo emitidos vs validados
-    emitidos_vs_validados = []
-    for tipo in tipos_data:
-        nombre = tipo["tipo__nombre"]
-        emitidos_count = tipo["total"]
-        validados_count = next((v["total"] for v in validados_por_tipo if v["tipo__nombre"] == nombre), 0)
-        emitidos_vs_validados.append({
-            "tipo": nombre,
-            "emitidos": emitidos_count,
-            "validados": validados_count,
-        })
-
-    data = {
-        "resumen": {
-            "emitidos": emitidos,
-            "validados": validados,
-            "anulados": anulados,
-            "asistencia": asistencia,
-        },
-        "tipos": tipos_data,
-        "validados_tipo": validados_por_tipo,
-        "validados_dia": validados_por_dia,
-        "emitidos_vs_validados": emitidos_vs_validados,
-    }
-
-    return JsonResponse(data)
+    datos = resumen_tickets(tickets)
+    return JsonResponse({
+        "resumen": datos["resumen"],
+        "tipos": datos["tipos_data"],
+        "validados_tipo": datos["validados_por_tipo"],
+        "validados_dia": datos["validados_por_dia"],
+        "emitidos_vs_validados": datos["emitidos_vs_validados"],
+    })

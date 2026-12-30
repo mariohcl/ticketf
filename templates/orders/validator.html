@@ -115,6 +115,9 @@ function esc(v){
 
 const MOTIVOS = {
   CANCELLED: '⛔ <b>Ticket anulado</b>',
+  EVENT_CANCELLED: '⛔ <b>El evento fue cancelado</b>',
+  TOO_EARLY: '📅 <b>Todavía no es su día</b>',
+  EXPIRED: '📅 <b>Este ticket ya venció</b>',
   ORDER_NOT_PAID: '⛔ <b>La compra no está pagada</b>',
   ACCOUNT_MISMATCH: '❌ <b>Ticket de otra productora</b>',
   NO_ACCESS: '🔒 <b>No tienes acceso.</b> Inicia sesión y elige tu cuenta.',
@@ -153,15 +156,19 @@ async function validar(code){
     const data = await r.json();
 
     if(r.ok){
-      banner('ok', `✅ <b>Ticket válido</b> — <b>${esc(data.tipo)}</b><br><small>${esc(data.code)}</small> — <b>${esc(data.evento)}</b>`);
+      const titulo = data.ingresos > 1 ? `Reingreso n.º ${Number(data.ingresos) - 1}` : 'Ticket válido';
+      banner('ok', `✅ <b>${titulo}</b> — <b>${esc(data.tipo)}</b><br><small>${esc(data.code)}</small> — <b>${esc(data.evento)}</b>`);
 
       document.body.style.background = bigOn.checked ? '#e7ffee' : '';
       beep(880,120,'square'); setTimeout(()=>beep(1175,120,'square'),120);
-      pushHistory(code, '✅ válido', `${data.evento} · ${data.tipo}`);
+      pushHistory(code, data.ingresos > 1 ? '✅ reingreso' : '✅ válido', `${data.evento} · ${data.tipo}`);
     }else{
       let msg = data.error === 'ALREADY_USED'
-        ? `⚠️ <b>Ticket ya usado</b> — <b>${esc(data.tipo)}</b><br><small>${esc(data.used_at)}</small>`
+        ? `⚠️ <b>Ticket ya usado</b> — <b>${esc(data.tipo)}</b><br><small>${esc(new Date(data.used_at).toLocaleString('es-CL'))}</small>`
         : (MOTIVOS[data.error] || '❌ <b>Ticket no válido</b>');
+      if((data.error==='TOO_EARLY' || data.error==='EXPIRED') && data.valid_day){
+        msg += `<br><small>${data.error==='EXPIRED' ? 'Era para el' : 'Sirve desde el'} ${esc(data.valid_day.split('-').reverse().join('-'))}</small>`;
+      }
       banner('bad', msg);
       document.body.style.background = bigOn.checked ? '#ffefef' : '';
       beep(220,220,'sawtooth');

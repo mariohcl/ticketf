@@ -55,7 +55,6 @@
   </div>
 </div>
 
-<!-- Donut de asistencia general -->
 <!-- Asistencia general (barra de progreso KPI) -->
 <div class="mt-5">
   <h3 class="analitica-titulo">Asistencia general</h3>
@@ -125,13 +124,14 @@
 {{ validados_por_tipo|json_script:"validados-tipo" }}
 {{ validados_por_dia|json_script:"validados-dia" }}
 {{ emitidos_vs_validados|json_script:"emitidos-vs-validados" }}
+{{ resumen|json_script:"resumen-data" }}
 
 
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-let tiposChart, validadosChart, diarioChart, compChart, asistenciaChart;
+let tiposChart, validadosChart, diarioChart, compChart;
 
 function renderCharts(data) {
   const tiposData = data.tipos;
@@ -145,7 +145,6 @@ function renderCharts(data) {
   if (validadosChart) validadosChart.destroy();
   if (diarioChart) diarioChart.destroy();
   if (compChart) compChart.destroy();
-  if (asistenciaChart) asistenciaChart.destroy();
 
   // distribución total (pie)
   tiposChart = new Chart(document.getElementById("chartTipos"), {
@@ -177,7 +176,7 @@ function renderCharts(data) {
   diarioChart = new Chart(document.getElementById("chartDiario"), {
     type: 'line',
     data: {
-      labels: validadosDia.map(v => new Date(v.dia).toLocaleDateString()),
+      labels: validadosDia.map(v => new Date(v.dia + 'T00:00').toLocaleDateString('es-CL')),
       datasets: [{
         label: 'Validaciones diarias',
         data: validadosDia.map(v => v.total),
@@ -204,25 +203,6 @@ function renderCharts(data) {
       plugins: { legend: { position: 'top' } }
     }
   });
-
-  // donut de asistencia general con número centrado (plugin correcto)
-  const ctxAsis = document.getElementById("chartAsistencia").getContext("2d");
-  const centerTextPlugin = {
-    id: "centerText",
-    beforeDraw(chart) {
-      const {width, height, ctx} = chart;
-      ctx.save();
-      const fontSize = (height / 140).toFixed(2);
-      ctx.font = fontSize + "em sans-serif";
-      ctx.textBaseline = "middle";
-      const text = asistencia.toFixed(1) + "%";
-      const textX = Math.round((width - ctx.measureText(text).width) / 2);
-      const textY = height / 2;
-      ctx.fillStyle = "#198754";
-      ctx.fillText(text, textX, textY);
-      ctx.restore();
-    }
-  };
 
   // Actualizar barra de asistencia (KPI)
     const bar = document.getElementById('asistenciaBar');
@@ -255,12 +235,7 @@ renderCharts({
   validados_tipo: JSON.parse(document.getElementById('validados-tipo').textContent),
   validados_dia: JSON.parse(document.getElementById('validados-dia').textContent),
   emitidos_vs_validados: JSON.parse(document.getElementById('emitidos-vs-validados').textContent),
-  resumen: {
-    emitidos: {{ resumen.emitidos|default:0 }},
-    validados: {{ resumen.validados|default:0 }},
-    anulados: {{ resumen.anulados|default:0 }},
-    asistencia: {{ resumen.asistencia|default:0|floatformat:2 }},
-  }
+  resumen: JSON.parse(document.getElementById('resumen-data').textContent)
 });
 
 // filtros de fecha

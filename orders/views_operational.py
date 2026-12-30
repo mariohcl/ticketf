@@ -8,6 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 from events.models import Evento
 from .models import Orden
+from .utils import fecha_o_nada
 from django.core.paginator import Paginator
 from django.db.models import Q
 
@@ -74,8 +75,8 @@ def orders_by_event(request, event_id):
 
     # -------- Filtros --------
     q = (request.GET.get("q") or "").strip()
-    desde = request.GET.get("desde") or ""
-    hasta = request.GET.get("hasta") or ""
+    desde = fecha_o_nada(request.GET.get("desde"))
+    hasta = fecha_o_nada(request.GET.get("hasta"))
 
     if q:
         qs = qs.filter(
@@ -98,7 +99,7 @@ def orders_by_event(request, event_id):
         "ordenes": page_obj.object_list,
         "page_obj": page_obj,
         "q": q,
-        "desde": desde,
-        "hasta": hasta,
+        "desde": desde.isoformat() if desde else "",
+        "hasta": hasta.isoformat() if hasta else "",
     }
     return render(request, "orders/list.html", contexto)

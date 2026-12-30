@@ -1,3 +1,6 @@
+import datetime
+from unittest import mock
+
 from django.urls import reverse
 
 from core.pruebas import BaseTestCase
@@ -33,3 +36,13 @@ class DescuentosTests(BaseTestCase):
 
     def test_no_acepta_precios_negativos(self):
         self.assertIn("precio", TipoForm({"nombre": "x", "precio": "-1"}).errors)
+
+    def test_el_dia_valido_solo_va_en_tickets_de_un_dia(self):
+        datos = {"nombre": "x", "precio": "1", "valid_day": "2027-03-10", "access_policy": "todos_los_dias"}
+        self.assertIn("valid_day", TipoForm(datos).errors)
+
+    def test_de_noche_el_descuento_no_cambia_de_dia(self):
+        d = DiscountCode(vigente_hasta=datetime.date(2027, 3, 10), monto_descuento=1)
+        noche = datetime.datetime(2027, 3, 11, 1, tzinfo=datetime.timezone.utc)  # 22:00 del 10 en Chile
+        with mock.patch("django.utils.timezone.now", return_value=noche):
+            self.assertTrue(d.disponible())

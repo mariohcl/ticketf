@@ -103,7 +103,7 @@ class DatosDemoTests(TestCase):
         for _ in range(2):
             call_command("datos_demo", stdout=io.StringIO())
         r = self.client.get(reverse("orders:public-checkout-step1", args=["feria-demo"]))
-        self.assertEqual(len(r.context["tipos"]), 4)
+        self.assertEqual(len(r.context["tipos"]), 5)
 
     @override_settings(DEBUG=False)
     def test_no_funciona_en_produccion(self):

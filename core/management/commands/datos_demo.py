@@ -29,7 +29,7 @@ class Command(BaseCommand):
             )
             UsuarioRol.objects.get_or_create(usuario=user, cuenta=cuenta, defaults={"rol": rol})
 
-        inicio = timezone.localdate() + timedelta(days=30)
+        inicio = timezone.localdate()
         evento, _ = Evento.objects.get_or_create(
             cuenta=cuenta,
             slug="feria-demo",
@@ -46,6 +46,7 @@ class Command(BaseCommand):
             "General": {"precio": 15000},
             "VIP": {"precio": 50000, "is_vip": True},
             "Estacionamiento": {"precio": 5000, "is_parking": True},
+            "Pase todos los días": {"precio": 35000, "access_policy": "todos_los_dias", "reentry_rule": "ilimitado"},
             "Estudiante": {"precio": 0, "is_free": True},
         }.items():
             TipoTicket.objects.get_or_create(evento=evento, nombre=nombre, defaults=datos)

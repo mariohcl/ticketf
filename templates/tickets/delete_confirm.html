@@ -1,8 +1,15 @@
 {% extends "base.html" %}{% block title %}Eliminar tipo{% endblock %}
 {% block content %}
+<div class="container container-int">
 <h1>Eliminar "{{ obj.nombre }}"</h1>
 <form method="post">{% csrf_token %}
-  <button class="btn btn-danger">Eliminar</button>
+  {% if obj.tiene_ventas %}
+    <p>Este tipo de ticket tiene ventas, así que no se puede eliminar. Puedes desactivarlo: deja de venderse y los tickets ya comprados siguen sirviendo.</p>
+    <button class="btn btn-warning" name="accion" value="desactivar">Desactivar</button>
+  {% else %}
+    <button class="btn btn-danger">Eliminar</button>
+  {% endif %}
   <a class="btn btn-secondary" href="{% url 'tickets:list' evento.id %}">Cancelar</a>
 </form>
+</div>
 {% endblock %}

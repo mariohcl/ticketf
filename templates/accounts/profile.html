@@ -51,8 +51,8 @@
                 <strong>Tipo:</strong> {{ t.tipo.nombre }}<br>
                 <strong>Estado:</strong> {{ t.estado }}<br>
                 <strong>Usado:</strong>
-                  {% if t.fecha_uso %}
-                    {{ t.fecha_uso }}
+                  {% if t.used_at %}
+                    {{ t.used_at }}
                   {% else %}
                     —
                   {% endif %}
