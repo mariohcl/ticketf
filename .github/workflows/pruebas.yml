@@ -21,7 +21,7 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_USER: ticketf
-          POSTGRES_PASSWORD: ticketf
+          POSTGRES_HOST_AUTH_METHOD: trust  # base desechable, solo dura lo que dura la prueba
           POSTGRES_DB: ticketf
         ports: ["5432:5432"]
         options: >-
@@ -31,7 +31,6 @@ jobs:
       DB_ENGINE: postgres
       DB_NAME: ticketf
       DB_USER: ticketf
-      DB_PASSWORD: ticketf
       DB_HOST: localhost
     steps:
       - uses: actions/checkout@v4
@@ -50,10 +49,11 @@ jobs:
           DB_ENGINE: sqlite
           DB_NAME: db.sqlite3
       - name: Configuración de producción
-        run: python manage.py check --deploy --fail-level WARNING
+        run: |
+          export SECRET_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(50))")
+          python manage.py check --deploy --fail-level WARNING
         env:
           DEBUG: "False"
-          SECRET_KEY: clave-solo-para-esta-revision-0123456789-abcdefghijklmnopqrstuvwxyz
           HSTS_SUBDOMINIOS: "True"
           EMAIL_HOST: localhost
 

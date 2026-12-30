@@ -1,3 +1,4 @@
+import base64
 import re
 import time
 from unittest import mock
@@ -94,7 +95,7 @@ class TodasLasRutasTests(BaseTestCase):
 class TotpTests(SimpleTestCase):
     def test_vectores_del_estandar(self):
         # RFC 6238, apéndice B (últimos 6 dígitos)
-        secreto = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+        secreto = base64.b32encode(b"1234567890" * 2).decode()  # el que publica el estándar
         for segundos, codigo in [(59, "287082"), (1111111109, "081804"), (2000000000, "279037")]:
             self.assertEqual(dp.codigo_en(secreto, segundos // 30), codigo)
 
