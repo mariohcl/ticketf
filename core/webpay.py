@@ -1,20 +1,30 @@
 # core/webpay.py
 
+from django.conf import settings
 from transbank.webpay.webpay_plus.transaction import Transaction
+from transbank.common.integration_api_keys import IntegrationApiKeys
+from transbank.common.integration_commerce_codes import IntegrationCommerceCodes
 from transbank.common.options import WebpayOptions
 from transbank.common.integration_type import IntegrationType
 
-# Credenciales de INTEGRACIÓN Webpay Plus (REST)
-WEBPAY_COMMERCE_CODE = "597055555532"
-WEBPAY_API_KEY = "579B532A7440BB0C9079DED94D31EA1615BACEB56610332264630D42D0A36B1C"
 
 def wb() -> Transaction:
     """
-    Retorna una instancia de Transaction configurada para el ambiente de integración.
+    Retorna una instancia de Transaction para el ambiente definido en WEBPAY_AMBIENTE.
+
+    En integración, si no hay credenciales propias, usa las públicas de prueba que
+    trae la librería de Transbank. En producción siempre usa las del comercio.
     """
-    options = WebpayOptions(
-        commerce_code=WEBPAY_COMMERCE_CODE,
-        api_key=WEBPAY_API_KEY,
-        integration_type=IntegrationType.TEST,  # importante: ambiente de integración
-    )
+    if settings.WEBPAY_AMBIENTE == "produccion":
+        options = WebpayOptions(
+            commerce_code=settings.WEBPAY_COMMERCE_CODE,
+            api_key=settings.WEBPAY_API_KEY,
+            integration_type=IntegrationType.LIVE,
+        )
+    else:
+        options = WebpayOptions(
+            commerce_code=settings.WEBPAY_COMMERCE_CODE or IntegrationCommerceCodes.WEBPAY_PLUS,
+            api_key=settings.WEBPAY_API_KEY or IntegrationApiKeys.WEBPAY,
+            integration_type=IntegrationType.TEST,
+        )
     return Transaction(options)

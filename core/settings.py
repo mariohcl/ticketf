@@ -12,30 +12,67 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from pathlib import Path
 import os
-from .webpay import WEBPAY_COMMERCE_CODE, WEBPAY_API_KEY
+
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Lee el archivo .env. Si una variable ya existe en el servidor, manda la del servidor.
+load_dotenv(BASE_DIR / ".env")
+
+
+def env_bool(nombre, por_defecto=False):
+    valor = os.environ.get(nombre, "").strip().lower()
+    if not valor:
+        return por_defecto
+    return valor in ("true", "1", "si", "sí", "yes", "on")
+
+
+def env_list(nombre, por_defecto=""):
+    return [v.strip() for v in os.environ.get(nombre, por_defecto).split(",") if v.strip()]
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get(
-    "SECRET_KEY",
-    "dev-secret-key-no-usar-en-produccion"
-)
-
-
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get("DEBUG", "True") == "True"
+# Apagado salvo que se pida: olvidar la variable no debe exponer el sitio.
+DEBUG = env_bool("DEBUG", False)
 
 
-ALLOWED_HOSTS = os.environ.get(
-    "ALLOWED_HOSTS",
-    "127.0.0.1,localhost"
-).split(",")
+# SECURITY WARNING: keep the secret key used in production secret!
+CLAVES_DE_EJEMPLO = ("", "CAMBIAR_ESTE_VALOR", "dev-secret-key-no-usar-en-produccion")
+
+SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+
+if SECRET_KEY in CLAVES_DE_EJEMPLO:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            "Falta SECRET_KEY. Define una clave propia en el archivo .env o en el "
+            "servidor. Si estás en tu computador, copia .env.example como .env."
+        )
+    SECRET_KEY = "dev-secret-key-no-usar-en-produccion"
+
+
+ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "127.0.0.1,localhost")
+
+# Direcciones completas desde donde se aceptan formularios, ej: https://ticket-f.cl
+CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
+
+
+# HTTPS: activo en producción, apagado en desarrollo
+HTTPS = env_bool("HTTPS", not DEBUG)
+
+SECURE_SSL_REDIRECT = HTTPS
+SESSION_COOKIE_SECURE = HTTPS
+CSRF_COOKIE_SECURE = HTTPS
+
+# Solo si el sitio está detrás de un proxy que define X-Forwarded-Proto
+# (Nginx, balanceador de AWS). Sin proxy, cualquiera podría falsear ese encabezado.
+if env_bool("DETRAS_DE_PROXY"):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 
 
@@ -54,7 +91,6 @@ INSTALLED_APPS = [
     "events",
     "tickets",
     "orders",
-    'rest_framework',
     'django.contrib.humanize',
 ]
 
@@ -153,8 +189,35 @@ LOGIN_REDIRECT_URL = "public:home"
 LOGOUT_REDIRECT_URL = "public:home"
 
 
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-DEFAULT_FROM_EMAIL = "no-reply@ticket-f.local"
+# Correo: con EMAIL_HOST se envía de verdad; sin él, se muestra en la consola
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "").strip()
+
+if EMAIL_HOST:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_PORT = int(os.environ.get("EMAIL_PORT") or 587)
+    EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+    EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+    EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL")
+    EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", not EMAIL_USE_SSL)
+    EMAIL_TIMEOUT = 15
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL") or "no-reply@ticket-f.local"
+
+
+# Webpay: "integracion" (pruebas, sin dinero real) o "produccion"
+WEBPAY_AMBIENTE = (os.environ.get("WEBPAY_AMBIENTE") or "integracion").strip().lower()
+WEBPAY_COMMERCE_CODE = os.environ.get("WEBPAY_COMMERCE_CODE", "").strip()
+WEBPAY_API_KEY = os.environ.get("WEBPAY_API_KEY", "").strip()
+
+if WEBPAY_AMBIENTE not in ("integracion", "produccion"):
+    raise ImproperlyConfigured('WEBPAY_AMBIENTE debe ser "integracion" o "produccion".')
+
+if WEBPAY_AMBIENTE == "produccion" and not (WEBPAY_COMMERCE_CODE and WEBPAY_API_KEY):
+    raise ImproperlyConfigured(
+        "Webpay en producción necesita WEBPAY_COMMERCE_CODE y WEBPAY_API_KEY."
+    )
 
 
 

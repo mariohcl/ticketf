@@ -1,0 +1,93 @@
+import os
+import subprocess
+import sys
+
+from django.conf import settings
+from django.test import SimpleTestCase, override_settings
+from transbank.common.integration_type import IntegrationType
+
+from core.checks import correo_configurado
+from core.webpay import wb
+
+VARIABLES = [
+    "SECRET_KEY", "DEBUG", "ALLOWED_HOSTS", "CSRF_TRUSTED_ORIGINS", "HTTPS",
+    "DETRAS_DE_PROXY", "EMAIL_HOST", "WEBPAY_AMBIENTE", "WEBPAY_COMMERCE_CODE",
+    "WEBPAY_API_KEY",
+]
+
+
+class ConfiguracionTests(SimpleTestCase):
+    """Cada caso parte en un proceso aparte, porque settings se lee una sola vez."""
+
+    def leer(self, expresion, **variables):
+        # Vacías en vez de ausentes: así el .env de quien prueba no influye
+        entorno = {**os.environ, **{v: "" for v in VARIABLES}, **variables}
+        return subprocess.run(
+            [sys.executable, "-c", f"from core import settings as s; print({expresion})"],
+            cwd=settings.BASE_DIR, env=entorno, capture_output=True, text=True,
+        )
+
+    def test_sin_configurar_no_parte(self):
+        r = self.leer("s.DEBUG")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("Falta SECRET_KEY", r.stderr)
+
+    def test_clave_de_ejemplo_no_sirve_en_produccion(self):
+        r = self.leer("1", SECRET_KEY="CAMBIAR_ESTE_VALOR", DEBUG="False")
+        self.assertIn("Falta SECRET_KEY", r.stderr)
+
+    def test_desarrollo_parte_con_el_ejemplo(self):
+        r = self.leer(
+            "s.DEBUG, s.SECURE_SSL_REDIRECT", SECRET_KEY="CAMBIAR_ESTE_VALOR", DEBUG="True"
+        )
+        self.assertEqual(r.stdout.strip(), "True False", r.stderr)
+
+    def test_produccion_es_segura_por_defecto(self):
+        r = self.leer(
+            "s.DEBUG, s.SECURE_SSL_REDIRECT, s.SESSION_COOKIE_SECURE, "
+            "s.CSRF_COOKIE_SECURE, s.CSRF_TRUSTED_ORIGINS",
+            SECRET_KEY="una-clave-propia", CSRF_TRUSTED_ORIGINS="https://a.cl, https://b.cl",
+        )
+        self.assertEqual(
+            r.stdout.strip(), "False True True True ['https://a.cl', 'https://b.cl']", r.stderr
+        )
+
+    def test_correo_usa_smtp_si_hay_servidor(self):
+        r = self.leer("s.EMAIL_BACKEND, s.EMAIL_HOST", DEBUG="True", EMAIL_HOST="smtp.a.cl")
+        self.assertIn("smtp.EmailBackend smtp.a.cl", r.stdout)
+
+    def test_webpay_en_produccion_exige_credenciales(self):
+        r = self.leer("1", DEBUG="True", WEBPAY_AMBIENTE="produccion")
+        self.assertIn("WEBPAY_COMMERCE_CODE", r.stderr)
+
+    def test_webpay_rechaza_un_ambiente_desconocido(self):
+        r = self.leer("1", DEBUG="True", WEBPAY_AMBIENTE="prod")
+        self.assertIn("WEBPAY_AMBIENTE", r.stderr)
+
+
+class WebpayTests(SimpleTestCase):
+    @override_settings(
+        WEBPAY_AMBIENTE="integracion", WEBPAY_COMMERCE_CODE="", WEBPAY_API_KEY=""
+    )
+    def test_integracion_usa_las_credenciales_de_prueba(self):
+        opciones = wb().options
+        self.assertEqual(opciones.commerce_code, "597055555532")
+        self.assertEqual(opciones.integration_type, IntegrationType.TEST)
+
+    @override_settings(
+        WEBPAY_AMBIENTE="produccion", WEBPAY_COMMERCE_CODE="123", WEBPAY_API_KEY="abc"
+    )
+    def test_produccion_usa_las_del_comercio(self):
+        opciones = wb().options
+        self.assertEqual((opciones.commerce_code, opciones.api_key), ("123", "abc"))
+        self.assertEqual(opciones.integration_type, IntegrationType.LIVE)
+
+
+class AvisoCorreoTests(SimpleTestCase):
+    @override_settings(DEBUG=False, EMAIL_HOST="")
+    def test_avisa_si_los_correos_no_salen(self):
+        self.assertEqual([a.id for a in correo_configurado(None)], ["core.W001"])
+
+    @override_settings(DEBUG=False, EMAIL_HOST="smtp.a.cl")
+    def test_no_avisa_si_hay_servidor(self):
+        self.assertEqual(correo_configurado(None), [])
