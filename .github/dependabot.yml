@@ -7,6 +7,13 @@ updates:
     groups:
       python:
         patterns: ["*"]
+    ignore:
+      # La librería de Transbank fija marshmallow 3
+      - dependency-name: "marshmallow"
+        update-types: ["version-update:semver-major"]
+      # Django 5.2 es la versión con soporte extendido
+      - dependency-name: "Django"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
