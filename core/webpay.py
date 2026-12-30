@@ -7,6 +7,9 @@ from transbank.common.integration_commerce_codes import IntegrationCommerceCodes
 from transbank.common.options import WebpayOptions
 from transbank.common.integration_type import IntegrationType
 
+# Segundos que se espera a Webpay. La librería trae 600: colgaría el sitio
+ESPERA_MAXIMA = 30
+
 
 def wb() -> Transaction:
     """
@@ -27,4 +30,5 @@ def wb() -> Transaction:
             api_key=settings.WEBPAY_API_KEY or IntegrationApiKeys.WEBPAY,
             integration_type=IntegrationType.TEST,
         )
+    options.timeout = ESPERA_MAXIMA
     return Transaction(options)

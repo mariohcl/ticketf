@@ -145,7 +145,17 @@ python manage.py createsuperuser
 
 ---
 
-## 3.7. Ejecutar el servidor
+## 3.7. Cargar datos de prueba (opcional)
+
+Crea una productora, un evento a la venta y usuarios ficticios, y muestra cómo entrar:
+
+```bash
+python manage.py datos_demo
+```
+
+---
+
+## 3.8. Ejecutar el servidor
 
 ```bash
 python manage.py runserver

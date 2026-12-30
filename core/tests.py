@@ -1,9 +1,12 @@
+import io
 import os
 import subprocess
 import sys
 
 from django.conf import settings
-from django.test import SimpleTestCase, override_settings
+from django.core.management import CommandError, call_command
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 from transbank.common.integration_type import IntegrationType
 
 from core.checks import correo_configurado
@@ -73,6 +76,7 @@ class WebpayTests(SimpleTestCase):
         opciones = wb().options
         self.assertEqual(opciones.commerce_code, "597055555532")
         self.assertEqual(opciones.integration_type, IntegrationType.TEST)
+        self.assertEqual(opciones.timeout, 30)
 
     @override_settings(
         WEBPAY_AMBIENTE="produccion", WEBPAY_COMMERCE_CODE="123", WEBPAY_API_KEY="abc"
@@ -91,3 +95,17 @@ class AvisoCorreoTests(SimpleTestCase):
     @override_settings(DEBUG=False, EMAIL_HOST="smtp.a.cl")
     def test_no_avisa_si_hay_servidor(self):
         self.assertEqual(correo_configurado(None), [])
+
+
+class DatosDemoTests(TestCase):
+    @override_settings(DEBUG=True)
+    def test_se_puede_repetir_y_deja_un_evento_a_la_venta(self):
+        for _ in range(2):
+            call_command("datos_demo", stdout=io.StringIO())
+        r = self.client.get(reverse("orders:public-checkout-step1", args=["feria-demo"]))
+        self.assertEqual(len(r.context["tipos"]), 4)
+
+    @override_settings(DEBUG=False)
+    def test_no_funciona_en_produccion(self):
+        with self.assertRaises(CommandError):
+            call_command("datos_demo")
